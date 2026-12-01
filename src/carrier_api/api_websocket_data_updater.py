@@ -257,4 +257,14 @@ class WebsocketDataUpdater:
                 merged_status.update({"utcTime": datetime.now(UTC).isoformat()})
                 system.status = Status(merged_status)
             case _:
-                _LOGGER.error("Received unknown message: %s", websocket_message)
+                # Log only the message's identifiers at error level. The raw
+                # payload can carry account details such as the username, so it
+                # goes to debug with the other raw message logs.
+                _LOGGER.error(
+                    "Received unknown message: messageType=%s name=%s type=%s source=%s",
+                    message_type,
+                    message_name,
+                    websocket_message_json.get("type"),
+                    websocket_message_json.get("source"),
+                )
+                _LOGGER.debug("Unknown message payload: %s", websocket_message)

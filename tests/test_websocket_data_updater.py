@@ -563,6 +563,44 @@ async def test_unknown_wrapped_message_is_still_logged(
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "websocket_message_str",
+    ["messages/notification_wrapped_in_payload_envelope.json"],
+    indirect=True,
+)
+async def test_unknown_message_error_log_omits_payload(
+    data_updater: WebsocketDataUpdater,
+    carrier_system: System,
+    websocket_message_str: str,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """Keep account details from an unknown message out of the error log.
+
+    Args:
+        data_updater: Websocket updater under test.
+        carrier_system: Prepared system model that receives the update.
+        websocket_message_str: Raw app notification websocket message fixture.
+        caplog: Log capture fixture.
+    """
+    caplog.set_level("DEBUG", logger="carrier_api.api_websocket_data_updater")
+    original_status_payload = carrier_system.status.as_dict()
+
+    await data_updater.message_handler(websocket_message_str)
+
+    errors = [record.getMessage() for record in caplog.records if record.levelname == "ERROR"]
+    expected_error = (
+        "Received unknown message: messageType=None name=None type=NOTIFICATION "
+        "source=wall-control-event"
+    )
+    assert errors == [expected_error]
+    debug_messages = [
+        record.getMessage() for record in caplog.records if record.levelname == "DEBUG"
+    ]
+    assert any("user@example.com" in message for message in debug_messages)
+    assert carrier_system.status.as_dict() == original_status_payload
+
+
+@pytest.mark.asyncio
 async def test_status_message_that_fails_to_parse_leaves_status_untouched(
     data_updater: WebsocketDataUpdater,
     carrier_system: System,

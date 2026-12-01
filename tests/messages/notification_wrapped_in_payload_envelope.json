@@ -1,0 +1,22 @@
+{
+   "deviceId":"SERIALXXX",
+   "payload":{
+      "username":"user@example.com",
+      "serial":"SERIALXXX",
+      "severity":"NON_CRITICAL",
+      "type":"NOTIFICATION",
+      "title":"'Zone 1' System Settings Updated",
+      "message":"'Zone 1' System Settings Updated",
+      "icon":"SYSTEM_HEALTH",
+      "source":"wall-control-event",
+      "params":{
+         "locationId":"LOCATIONXXX"
+      },
+      "read":false,
+      "read_at":null,
+      "snoozed_until":null,
+      "_id":"NOTIFICATIONXXX",
+      "created_at":"2026-01-01T00:00:00.000Z",
+      "updated_at":"2026-01-01T00:00:00.000Z"
+   }
+}
