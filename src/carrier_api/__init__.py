@@ -20,6 +20,7 @@ from .errors import (
     CarrierApiConnectionError,
     CarrierApiError,
     CarrierApiGraphqlError,
+    CarrierApiRateLimitError,
     CarrierApiTokenRefreshError,
     CarrierApiWebsocketError,
 )
@@ -38,6 +39,7 @@ __all__ = [
     "CarrierApiConnectionError",
     "CarrierApiError",
     "CarrierApiGraphqlError",
+    "CarrierApiRateLimitError",
     "CarrierApiTokenRefreshError",
     "CarrierApiWebsocketError",
     "Config",

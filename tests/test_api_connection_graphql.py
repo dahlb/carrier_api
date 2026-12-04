@@ -264,6 +264,7 @@ def test_public_error_exports_use_carrier_api_prefix() -> None:
     assert errors.CarrierApiConnectionError.__name__ == "CarrierApiConnectionError"
     assert errors.CarrierApiGraphqlError.__name__ == "CarrierApiGraphqlError"
     assert errors.CarrierApiTokenRefreshError.__name__ == "CarrierApiTokenRefreshError"
+    assert errors.CarrierApiRateLimitError.__name__ == "CarrierApiRateLimitError"
     assert errors.CarrierApiWebsocketError.__name__ == "CarrierApiWebsocketError"
     assert issubclass(errors.CarrierApiAuthError, errors.CarrierApiError)
     assert issubclass(errors.CarrierApiConnectionError, errors.CarrierApiError)
@@ -271,12 +272,15 @@ def test_public_error_exports_use_carrier_api_prefix() -> None:
     assert issubclass(errors.CarrierApiGraphqlError, errors.CarrierApiError)
     assert issubclass(errors.CarrierApiTokenRefreshError, errors.CarrierApiConnectionError)
     assert not issubclass(errors.CarrierApiTokenRefreshError, errors.CarrierApiAuthError)
+    assert issubclass(errors.CarrierApiRateLimitError, errors.CarrierApiTokenRefreshError)
+    assert not issubclass(errors.CarrierApiRateLimitError, errors.CarrierApiAuthError)
     assert issubclass(errors.CarrierApiWebsocketError, errors.CarrierApiConnectionError)
     assert carrier_api.CarrierApiError is errors.CarrierApiError
     assert carrier_api.CarrierApiAuthError is errors.CarrierApiAuthError
     assert carrier_api.CarrierApiConnectionError is errors.CarrierApiConnectionError
     assert carrier_api.CarrierApiGraphqlError is errors.CarrierApiGraphqlError
     assert carrier_api.CarrierApiTokenRefreshError is errors.CarrierApiTokenRefreshError
+    assert carrier_api.CarrierApiRateLimitError is errors.CarrierApiRateLimitError
     assert carrier_api.CarrierApiWebsocketError is errors.CarrierApiWebsocketError
     assert errors.AuthError is errors.CarrierApiAuthError
     assert errors.BaseError is errors.CarrierApiError
@@ -636,6 +640,41 @@ async def test_refresh_auth_token_treats_unsuccessful_result_as_auth_error(
     with pytest.raises(errors.CarrierApiAuthError) as error:
         await connection.refresh_auth_token()
 
+    assert error.value.payload == rejection
+    assert connection.refresh_token == "old-refresh"
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "error_message",
+    [
+        "API call exceeded rate limit due to too many requests.",
+        "Too Many Requests",
+    ],
+)
+async def test_refresh_auth_token_treats_rate_limit_as_transient(
+    fetch_access_token: type[FetchAccessTokenClient],
+    error_message: str,
+) -> None:
+    """Raise a transient refresh error when Carrier reports rate limiting.
+
+    A rate-limited refresh must not look like a rejected refresh token, or
+    ``check_auth_expiration`` drops the token and retries a password login
+    inside the same rate-limit window.
+
+    Args:
+        fetch_access_token: GraphQL client double for the refresh mutation.
+        error_message: Rate-limit message reported by Carrier.
+    """
+    rejection = {"success": False, "errorMessage": error_message, "data": None}
+    fetch_access_token.result = {"fetchAccessToken": rejection}
+    connection = _refresh_connection()
+
+    with pytest.raises(errors.CarrierApiRateLimitError) as error:
+        await connection.refresh_auth_token()
+
+    assert isinstance(error.value, errors.CarrierApiTokenRefreshError)
+    assert not isinstance(error.value, errors.CarrierApiAuthError)
     assert error.value.payload == rejection
     assert connection.refresh_token == "old-refresh"
 

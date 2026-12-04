@@ -30,6 +30,7 @@ from .errors import (
     CarrierApiAuthError,
     CarrierApiConnectionError,
     CarrierApiGraphqlError,
+    CarrierApiRateLimitError,
     CarrierApiTokenRefreshError,
 )
 from .profile import Profile
@@ -41,6 +42,7 @@ GRAPHQL_EXECUTE_TIMEOUT_SECONDS = 60
 
 _CONNECTION_ERRORS = (GraphqlTransportError, ClientError, TimeoutError, OSError)
 _AUTH_HTTP_STATUSES = {401, 403}
+_RATE_LIMIT_MARKERS = ("rate limit", "too many requests")
 GRAPHQL_NO_AUTH_URL = "https://dataservice.infinity.iot.carrier.com/graphql-no-auth"
 FETCH_ACCESS_TOKEN_MUTATION = gql(
     """
@@ -117,6 +119,26 @@ def _is_auth_transport_error(error: BaseException) -> bool:
         authentication-related HTTP status.
     """
     return isinstance(error, TransportServerError) and error.code in _AUTH_HTTP_STATUSES
+
+
+def _is_rate_limit_message(error_message: object) -> bool:
+    """Return whether a Carrier error message reports a rate limit.
+
+    Carrier's ``fetchAccessToken`` mutation reports upstream identity
+    provider throttling as an unsuccessful result, for example
+    ``"API call exceeded rate limit due to too many requests."``. That is a
+    transient failure, not a rejected refresh token.
+
+    Args:
+        error_message: ``errorMessage`` field from a Carrier mutation result.
+
+    Returns:
+        ``True`` when the message describes rate limiting.
+    """
+    if not isinstance(error_message, str):
+        return False
+    lowered = error_message.lower()
+    return any(marker in lowered for marker in _RATE_LIMIT_MARKERS)
 
 
 class _SharedPoolAIOHTTPTransport(AIOHTTPTransport):
@@ -331,6 +353,7 @@ class ApiConnectionGraphql:
 
         Raises:
             CarrierApiAuthError: If Carrier rejects the refresh token.
+            CarrierApiRateLimitError: If Carrier rate limits the refresh.
             CarrierApiTokenRefreshError: If the refresh request fails or
                 returns a malformed token payload.
         """
@@ -360,7 +383,16 @@ class ApiConnectionGraphql:
         if not isinstance(response, dict):
             raise CarrierApiTokenRefreshError("Carrier token refresh failed")
         if not response.get("success"):
-            _LOGGER.debug("Carrier token refresh was rejected: %s", response.get("errorMessage"))
+            error_message = response.get("errorMessage")
+            if _is_rate_limit_message(error_message):
+                # Throttling says nothing about the refresh token. Keep it and
+                # let the caller retry later instead of falling back to a
+                # password login inside the same rate-limit window.
+                _LOGGER.debug("Carrier token refresh was rate limited: %s", error_message)
+                raise CarrierApiRateLimitError(
+                    "Carrier token refresh was rate limited", payload=response
+                )
+            _LOGGER.debug("Carrier token refresh was rejected: %s", error_message)
             raise CarrierApiAuthError("Carrier token refresh was rejected", payload=response)
 
         data = response.get("data")

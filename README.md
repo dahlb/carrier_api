@@ -214,7 +214,7 @@ When the connection drops, the listener reconnects with exponential backoff and 
 
 ## Authentication
 
-The access token is refreshed 60 seconds before it expires. If Carrier rejects a request with HTTP 401 or 403, the token is refreshed and the request is retried once before `CarrierApiAuthError` is raised. If the refresh token itself is rejected, the connection logs in again with the stored password.
+The access token is refreshed 60 seconds before it expires. If Carrier rejects a request with HTTP 401 or 403, the token is refreshed and the request is retried once before `CarrierApiAuthError` is raised. If the refresh token itself is rejected, the connection logs in again with the stored password. If Carrier rate limits the refresh, `CarrierApiRateLimitError` (a subclass of `CarrierApiTokenRefreshError`) is raised and the refresh token is kept, so the next call retries the refresh instead of logging in.
 
 ## Development
 

@@ -35,6 +35,15 @@ class CarrierApiTokenRefreshError(CarrierApiConnectionError):
     """Raised when Carrier access token refresh fails."""
 
 
+class CarrierApiRateLimitError(CarrierApiTokenRefreshError):
+    """Raised when Carrier rejects a request because of rate limiting.
+
+    This subclasses ``CarrierApiTokenRefreshError`` so callers that already
+    treat a failed token refresh as transient keep doing so, while callers that
+    care can catch rate limiting on its own, for example to back off longer.
+    """
+
+
 class CarrierApiWebsocketError(CarrierApiConnectionError):
     """Raised when Carrier realtime websocket communication fails."""
 
