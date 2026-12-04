@@ -30,6 +30,7 @@ from .errors import (
     CarrierApiAuthError,
     CarrierApiConnectionError,
     CarrierApiGraphqlError,
+    CarrierApiRateLimitError,
     CarrierApiTokenRefreshError,
 )
 from .profile import Profile
@@ -352,8 +353,9 @@ class ApiConnectionGraphql:
 
         Raises:
             CarrierApiAuthError: If Carrier rejects the refresh token.
-            CarrierApiTokenRefreshError: If the refresh request fails, is
-                rate limited, or returns a malformed token payload.
+            CarrierApiRateLimitError: If Carrier rate limits the refresh.
+            CarrierApiTokenRefreshError: If the refresh request fails or
+                returns a malformed token payload.
         """
         transport = self._graphql_transport(GRAPHQL_NO_AUTH_URL)
         try:
@@ -387,7 +389,7 @@ class ApiConnectionGraphql:
                 # let the caller retry later instead of falling back to a
                 # password login inside the same rate-limit window.
                 _LOGGER.debug("Carrier token refresh was rate limited: %s", error_message)
-                raise CarrierApiTokenRefreshError(
+                raise CarrierApiRateLimitError(
                     "Carrier token refresh was rate limited", payload=response
                 )
             _LOGGER.debug("Carrier token refresh was rejected: %s", error_message)
