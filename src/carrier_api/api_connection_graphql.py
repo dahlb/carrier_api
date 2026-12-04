@@ -3,7 +3,7 @@
 from asyncio import Lock
 from datetime import UTC, datetime, timedelta
 from logging import getLogger
-from typing import Any, Literal
+from typing import Any, Literal, NoReturn
 
 from aiohttp import ClientError, ClientSession
 from gql import Client, GraphQLRequest, gql
@@ -124,10 +124,10 @@ def _is_auth_transport_error(error: BaseException) -> bool:
 def _is_rate_limit_message(error_message: object) -> bool:
     """Return whether a Carrier error message reports a rate limit.
 
-    Carrier's ``fetchAccessToken`` mutation reports upstream identity
-    provider throttling as an unsuccessful result, for example
+    Carrier's ``fetchAccessToken`` and ``assistedLogin`` mutations report
+    upstream identity provider throttling as an unsuccessful result, for example
     ``"API call exceeded rate limit due to too many requests."``. That is a
-    transient failure, not a rejected refresh token.
+    transient failure, not a rejected refresh token or password.
 
     Args:
         error_message: ``errorMessage`` field from a Carrier mutation result.
@@ -256,8 +256,10 @@ class ApiConnectionGraphql:
         Raises:
             CarrierApiAuthError: If the assisted login mutation reports an unsuccessful
                 authentication result.
+            CarrierApiRateLimitError: If Carrier rate limits the login.
         """
         transport = self._graphql_transport(GRAPHQL_NO_AUTH_URL)
+        failed_login: dict[str, Any] | None = None
         try:
             async with Client(
                 transport=transport,
@@ -304,18 +306,51 @@ class ApiConnectionGraphql:
                     if self.api_websocket is None:
                         self.api_websocket = ApiWebsocket(self)
                 else:
-                    error_message = result["assistedLogin"].get("errorMessage")
-                    if isinstance(error_message, str) and error_message:
-                        message = f"Carrier assistedLogin failed: {error_message}"
-                    else:
-                        message = "Carrier assistedLogin failed"
-                    raise CarrierApiAuthError(message, payload=result)
+                    failed_login = result
         except TransportQueryError as error:
             raise CarrierApiGraphqlError("Carrier authentication GraphQL request failed") from error
         except _CONNECTION_ERRORS as error:
             raise CarrierApiConnectionError("Carrier authentication connection failed") from error
         except GraphQLError as error:
             raise CarrierApiGraphqlError("Carrier authentication GraphQL request failed") from error
+        if failed_login is not None:
+            # Raised outside the try block: CarrierApiRateLimitError is a
+            # ClientError, which the connection handler above would rewrap.
+            self._raise_login_failure(failed_login)
+
+    @staticmethod
+    def _raise_login_failure(result: dict[str, Any]) -> NoReturn:
+        """Log and raise the error for an unsuccessful ``assistedLogin`` result.
+
+        Carrier can refuse a correct password, for example while its identity
+        provider throttles the account, and reports most refusals only as
+        ``"Login Failed."``. The whole result is logged at debug level so the
+        ``status`` field shows why. Only the key names of ``data`` are logged,
+        in case a failed result ever carries tokens.
+
+        Args:
+            result: Decoded ``assistedLogin`` mutation response.
+
+        Raises:
+            CarrierApiRateLimitError: If Carrier reports a rate limit.
+            CarrierApiAuthError: For any other unsuccessful login.
+        """
+        login_result = result["assistedLogin"]
+        error_message = login_result.get("errorMessage")
+        data = login_result.get("data")
+        _LOGGER.debug(
+            "Carrier assistedLogin failed: status=%r, errorMessage=%r, data keys=%r",
+            login_result.get("status"),
+            error_message,
+            sorted(data) if isinstance(data, dict) else data,
+        )
+        if _is_rate_limit_message(error_message):
+            raise CarrierApiRateLimitError("Carrier login was rate limited", payload=result)
+        if isinstance(error_message, str) and error_message:
+            message = f"Carrier assistedLogin failed: {error_message}"
+        else:
+            message = "Carrier assistedLogin failed"
+        raise CarrierApiAuthError(message, payload=result)
 
     async def check_auth_expiration(self) -> None:
         """Ensure the connection has a valid access token before API use.

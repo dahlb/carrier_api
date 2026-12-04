@@ -2,6 +2,7 @@
 
 import asyncio
 from datetime import UTC, datetime, timedelta
+import logging
 from typing import Any, ClassVar, Self, cast
 
 from aiohttp import ClientConnectionError, ClientError, ClientSession
@@ -319,6 +320,91 @@ async def test_login_failure_uses_readable_message_and_preserves_payload(
 
     assert error.value.args[0] == "Carrier assistedLogin failed: invalid credentials"
     assert error.value.payload == payload
+
+
+@pytest.mark.asyncio
+async def test_login_failure_logs_status_and_hides_tokens(
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """Debug-log why Carrier refused a login without logging token values.
+
+    Carrier reports most refusals only as ``"Login Failed."``, so the
+    ``status`` field is the only clue to the cause.
+
+    Args:
+        monkeypatch: Pytest helper for replacing the GraphQL client.
+        caplog: Pytest log capture fixture.
+    """
+    payload = {
+        "assistedLogin": {
+            "success": False,
+            "status": "LOCKED_OUT",
+            "errorMessage": "Login Failed.",
+            "data": {"access_token": "secret-access", "refresh_token": "secret-refresh"},
+        }
+    }
+    monkeypatch.setattr(
+        "carrier_api.api_connection_graphql.Client", graphql_client_double(result=payload)
+    )
+    connection = ApiConnectionGraphql(
+        username="user@example.com",
+        password="password",
+        client_session=cast("ClientSession", FakeSession()),
+    )
+
+    with (
+        caplog.at_level(logging.DEBUG, logger="carrier_api.api_connection_graphql"),
+        pytest.raises(errors.CarrierApiAuthError),
+    ):
+        await connection.login()
+
+    assert "status='LOCKED_OUT'" in caplog.text
+    assert "errorMessage='Login Failed.'" in caplog.text
+    assert "data keys=['access_token', 'refresh_token']" in caplog.text
+    assert "secret-access" not in caplog.text
+    assert "secret-refresh" not in caplog.text
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "error_message",
+    [
+        "API call exceeded rate limit due to too many requests.",
+        "Too Many Requests",
+    ],
+)
+async def test_login_treats_rate_limit_as_transient(
+    monkeypatch: pytest.MonkeyPatch,
+    error_message: str,
+) -> None:
+    """Raise a rate-limit error, not an auth error, when Carrier throttles a login.
+
+    A throttled login says nothing about the password, so callers must be able
+    to retry later instead of asking the user to reauthenticate.
+
+    Args:
+        monkeypatch: Pytest helper for replacing the GraphQL client.
+        error_message: Rate-limit message reported by Carrier.
+    """
+    payload = {
+        "assistedLogin": {"success": False, "status": "FAILED", "errorMessage": error_message}
+    }
+    monkeypatch.setattr(
+        "carrier_api.api_connection_graphql.Client", graphql_client_double(result=payload)
+    )
+    connection = ApiConnectionGraphql(
+        username="user@example.com",
+        password="password",
+        client_session=cast("ClientSession", FakeSession()),
+    )
+
+    with pytest.raises(errors.CarrierApiRateLimitError) as error:
+        await connection.login()
+
+    assert not isinstance(error.value, errors.CarrierApiAuthError)
+    assert error.value.payload == payload
+    assert connection.refresh_token is None
 
 
 @pytest.mark.asyncio
