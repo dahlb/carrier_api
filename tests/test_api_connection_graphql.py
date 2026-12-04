@@ -642,6 +642,40 @@ async def test_refresh_auth_token_treats_unsuccessful_result_as_auth_error(
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize(
+    "error_message",
+    [
+        "API call exceeded rate limit due to too many requests.",
+        "Too Many Requests",
+    ],
+)
+async def test_refresh_auth_token_treats_rate_limit_as_transient(
+    fetch_access_token: type[FetchAccessTokenClient],
+    error_message: str,
+) -> None:
+    """Raise a transient refresh error when Carrier reports rate limiting.
+
+    A rate-limited refresh must not look like a rejected refresh token, or
+    ``check_auth_expiration`` drops the token and retries a password login
+    inside the same rate-limit window.
+
+    Args:
+        fetch_access_token: GraphQL client double for the refresh mutation.
+        error_message: Rate-limit message reported by Carrier.
+    """
+    rejection = {"success": False, "errorMessage": error_message, "data": None}
+    fetch_access_token.result = {"fetchAccessToken": rejection}
+    connection = _refresh_connection()
+
+    with pytest.raises(errors.CarrierApiTokenRefreshError) as error:
+        await connection.refresh_auth_token()
+
+    assert not isinstance(error.value, errors.CarrierApiAuthError)
+    assert error.value.payload == rejection
+    assert connection.refresh_token == "old-refresh"
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
     ("refresh_error", "expected"),
     [
         (TransportQueryError("refresh failed"), errors.CarrierApiTokenRefreshError),
