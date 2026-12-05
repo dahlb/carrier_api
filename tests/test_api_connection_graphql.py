@@ -19,6 +19,7 @@ from carrier_api.const import (
     FanModes,
     HeatSourceTypes,
     SystemModes,
+    TemperatureUnits,
 )
 from carrier_api.system import System
 
@@ -1433,6 +1434,47 @@ async def test_load_data_builds_systems_from_query_payloads(
     assert isinstance(systems[0], System)
     assert systems[0].profile.serial == "SERIALXXX"
     assert systems[0].energy.current_year_measurements() is not None
+
+
+@pytest.mark.asyncio
+async def test_load_data_uses_config_unit_when_status_unit_is_missing(
+    system_response: dict[str, Any],
+    energy_response: dict[str, Any],
+) -> None:
+    """Load a system whose status has ``cfgem: null`` using the configured unit.
+
+    Args:
+        system_response: Parsed systems fixture.
+        energy_response: Parsed energy fixture.
+    """
+    system_response["infinitySystems"][0]["status"]["cfgem"] = None
+
+    class FixtureConnection(SpyConnection):
+        """Connection that returns a systems payload with an empty status unit."""
+
+        async def get_systems(self) -> dict[str, Any]:
+            """Return fixture system data.
+
+            Returns:
+                Stored GraphQL systems fixture with ``status.cfgem`` cleared.
+            """
+            return system_response
+
+        async def get_energy(self, system_serial: str) -> dict[str, Any]:
+            """Return fixture energy data for a system.
+
+            Args:
+                system_serial: Serial requested by ``load_data``.
+
+            Returns:
+                Stored GraphQL energy fixture.
+            """
+            return energy_response
+
+    systems = await FixtureConnection().load_data()
+
+    assert systems[0].status.temperature_unit == TemperatureUnits.FAHRENHEIT
+    assert systems[0].status.raw["cfgem"] == "F"
 
 
 @pytest.mark.asyncio
