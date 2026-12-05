@@ -920,7 +920,43 @@ async def test_check_auth_expiration_raises_when_fallback_login_is_rejected() ->
         await connection.check_auth_expiration()
 
     assert error.value is login_error
-    assert connection.refresh_token is None
+    assert connection.refresh_token == "stored-refresh"
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "login_error",
+    [
+        errors.CarrierApiAuthError("Carrier assistedLogin failed: Login Failed."),
+        errors.CarrierApiRateLimitError("Carrier login was rate limited"),
+        errors.CarrierApiConnectionError("Carrier authentication connection failed"),
+    ],
+)
+async def test_check_auth_expiration_retries_refresh_token_after_failed_fallback_login(
+    login_error: BaseException,
+) -> None:
+    """Try the refresh token again once a failed fallback login clears up.
+
+    Carrier has refused a valid refresh token and the correct password in the
+    same moment. Dropping the refresh token then left only the password, so
+    keep it and refresh with it on the next check.
+
+    Args:
+        login_error: Error the fallback password login raises.
+    """
+    connection = RefreshSpyConnection(errors.CarrierApiAuthError("rejected"))
+    connection.login_error = login_error
+
+    with pytest.raises(type(login_error)):
+        await connection.check_auth_expiration()
+
+    connection.refresh_error = None
+    connection.login_error = None
+    await connection.check_auth_expiration()
+
+    assert connection.refreshed_tokens == ["stored-refresh", "stored-refresh"]
+    assert connection.login_count == 1
+    assert connection.refresh_token == "rotated-2"
 
 
 @pytest.mark.asyncio

@@ -362,6 +362,11 @@ class ApiConnectionGraphql:
         connection falls back to one password login. Transient refresh
         failures keep the stored token for the next attempt.
 
+        The rejected refresh token is only replaced once that login succeeds.
+        Carrier has refused a valid refresh token and the correct password in
+        the same moment, so when the login fails too the next check tries the
+        refresh token again before the password.
+
         Raises:
             CarrierApiAuthError: If the fallback password login is rejected.
             CarrierApiTokenRefreshError: If token refresh fails transiently.
@@ -375,7 +380,7 @@ class ApiConnectionGraphql:
                     await self.refresh_auth_token()
                 except CarrierApiAuthError:
                     _LOGGER.info("Carrier refresh token was rejected; logging in again")
-                    self.refresh_token = None
+                    # login() replaces the refresh token only when it succeeds.
                     await self.login()
 
     async def refresh_auth_token(self) -> None:
