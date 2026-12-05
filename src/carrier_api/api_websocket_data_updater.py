@@ -15,6 +15,10 @@ from .system import System
 _LOGGER = getLogger(__name__)
 
 
+# ``type`` of the app notifications a wall control sends over the websocket.
+NOTIFICATION_MESSAGE_TYPE = "NOTIFICATION"
+
+
 def find_by_id(collection: list[dict[str, Any]], item_id: str) -> dict[str, Any]:
     """Find an item in a Carrier payload collection by id.
 
@@ -164,7 +168,9 @@ class WebsocketDataUpdater:
         into the raw status payload.
 
         Messages for a device that is not loaded, and zones that are not in the
-        loaded payload, are logged at debug level and skipped.
+        loaded payload, are logged at debug level and skipped. So are
+        ``NOTIFICATION`` messages, the app notifications a wall control sends
+        (for example "Change humidifier pad"): they carry no system state.
 
         Each message is merged into a copy of the raw payload, and the stored
         payload is only replaced once the rebuilt model parses. A message that
@@ -196,6 +202,18 @@ class WebsocketDataUpdater:
                 serial_id,
             )
             return
+        if message_type is None and message_name is None:
+            body_type = websocket_message_json.get("type")
+            if body_type == NOTIFICATION_MESSAGE_TYPE:
+                # The title and severity are enough to follow notifications in a
+                # debug log; the raw message also carries account details.
+                _LOGGER.debug(
+                    "Notification received from %s (severity=%s): %s",
+                    websocket_message_json.get("source"),
+                    websocket_message_json.get("severity"),
+                    websocket_message_json.get("title"),
+                )
+                return
         match message_type or message_name:
             case "InfinityStatus":
                 _LOGGER.debug("InfinityStatus received: %s", websocket_message)
