@@ -233,7 +233,7 @@ class Status:
 
     outdoor_temperature: int | None = None
     mode: str | None = None
-    temperature_unit: TemperatureUnits
+    temperature_unit: TemperatureUnits | None = None
     filter_used: int | None = None
     is_disconnected: bool | None = None
     airflow_cfm: int | None = None
@@ -261,7 +261,11 @@ class Status:
         self.raw = raw
         self.outdoor_temperature: float = safely_get_json_value(self.raw, "oat", float)
         self.mode: str = safely_get_json_value(self.raw, "mode")
-        self.temperature_unit: TemperatureUnits = TemperatureUnits(self.raw["cfgem"])
+        # Carrier can return ``cfgem: null`` in a system's status, so a missing
+        # unit is tolerated instead of failing the whole account load.
+        self.temperature_unit: TemperatureUnits | None = safely_get_json_value(
+            self.raw, "cfgem", TemperatureUnits
+        )
         self.filter_used: int = safely_get_json_value(self.raw, "filtrlvl", int)
         self.humidity_level: int = safely_get_json_value(self.raw, "humlvl", int)
         if self.raw.get("humid") is not None:
@@ -281,9 +285,10 @@ class Status:
         self.static_pressure: int = safely_get_json_value(self.raw, "idu.statpress", float)
         self.outdoor_unit_operational_status: str = safely_get_json_value(self.raw, "odu.opstat")
         self.indoor_unit_operational_status: str = safely_get_json_value(self.raw, "idu.opstat")
-        self.time_stamp = datetime.fromisoformat(safely_get_json_value(self.raw, "utcTime"))
+        utc_time: str | None = safely_get_json_value(self.raw, "utcTime")
+        self.time_stamp = datetime.fromisoformat(utc_time) if utc_time is not None else None
         self.zones = []
-        for zone_json in self.raw["zones"]:
+        for zone_json in self.raw.get("zones") or []:
             if safely_get_json_value(zone_json, "enabled") == "on":
                 self.zones.append(StatusZone(zone_json))
 
