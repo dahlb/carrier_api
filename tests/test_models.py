@@ -683,6 +683,47 @@ def test_system_hvac_capabilities_use_known_indoor_unit_types(
     assert system.supported_hvac_capabilities() == expected_capabilities
 
 
+@pytest.mark.parametrize("indoor_unit_source", ["hydronic", "Hydronic "])
+def test_system_hvac_capabilities_treat_hydronic_indoor_source_as_heat(
+    system_response: dict[str, Any],
+    energy_response: dict[str, Any],
+    indoor_unit_source: str,
+) -> None:
+    """Report heat for a fan coil heated by a hydronic source.
+
+    Mirrors an ICP Ion System Control (SYST0101CW) profile: a fan coil with a
+    hydronic heat source and a single-stage AC, with every heating energy flag
+    hidden or disabled.
+
+    Args:
+        system_response: Parsed systems fixture.
+        energy_response: Parsed energy fixture.
+        indoor_unit_source: Indoor heat source to test.
+    """
+    raw_system = deepcopy(system_response["infinitySystems"][0])
+    raw_system["profile"]["idutype"] = "fancoil"
+    raw_system["profile"]["idusource"] = indoor_unit_source
+    raw_system["profile"]["odutype"] = "ac1stg"
+    raw_system["config"]["cfgfan"] = None
+    raw_energy = deepcopy(energy_response["infinityEnergy"])
+    for energy_config in raw_energy["energyConfig"].values():
+        if isinstance(energy_config, dict):
+            energy_config["display"] = False
+            energy_config["enabled"] = False
+    system = System(
+        Profile(raw_system["profile"]),
+        Status(raw_system["status"]),
+        Config(raw_system["config"]),
+        Energy(raw_energy),
+    )
+
+    assert system.supported_hvac_capabilities() == {
+        "heat": True,
+        "cool": True,
+        "fan": True,
+    }
+
+
 def test_system_hvac_capabilities_do_not_let_activity_fan_override_cfgfan_off(
     systems: list[System],
 ) -> None:
