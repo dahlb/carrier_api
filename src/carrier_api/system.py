@@ -16,6 +16,7 @@ FAN_CAPABILITY_FIELDS = ("fan", "fan_gas")
 HEAT_OUTDOOR_UNIT_TYPES = ("multistghp", "varcaphp")
 COOL_OUTDOOR_UNIT_TYPES = ("multistghp", "multistgac", "varcapac", "varcaphp", "ac2stg", "ac1stg")
 HEAT_INDOOR_UNIT_TYPES = ("furnace",)
+HEAT_INDOOR_UNIT_SOURCES = ("hydronic",)
 FAN_INDOOR_UNIT_TYPES = ("fancoil",)
 COOL_INDOOR_UNIT_TYPES = ()
 
@@ -51,17 +52,20 @@ class System:
         in the GraphQL schema. This helper uses parsed ``energyConfig`` flags
         first, then known equipment-type fallbacks from the captured profile, so
         treat it as a best-effort reported support signal rather than an
-        authoritative equipment/control contract.
+        authoritative equipment/control contract. A hydronic indoor heat source
+        (for example a fan coil heated by a boiler) also counts, because those
+        systems can report no heating energy flags and no heating unit type.
 
         Returns:
             ``True`` when any parsed heating energy capability is displayable
-            and enabled.
+            and enabled, or when the profile reports a known heating unit type
+            or indoor heat source.
         """
         return self._supports_capability(
             HEAT_CAPABILITY_FIELDS,
             HEAT_OUTDOOR_UNIT_TYPES,
             HEAT_INDOOR_UNIT_TYPES,
-        )
+        ) or self._supports_known_indoor_unit_source(HEAT_INDOOR_UNIT_SOURCES)
 
     def supports_cool(self) -> bool:
         """Return whether Carrier energy data reports cooling support.
@@ -173,6 +177,21 @@ class System:
             self._normalize_unit_type(outdoor_unit_type) for outdoor_unit_type in outdoor_unit_types
         } or self._normalize_unit_type(self.profile.indoor_unit_type) in {
             self._normalize_unit_type(indoor_unit_type) for indoor_unit_type in indoor_unit_types
+        }
+
+    def _supports_known_indoor_unit_source(self, indoor_unit_sources: tuple[str, ...]) -> bool:
+        """Return whether a known indoor heat source implies capability support.
+
+        Args:
+            indoor_unit_sources: Indoor heat sources that should be treated as
+                supporting the capability.
+
+        Returns:
+            ``True`` when the profile reports a known indoor heat source.
+        """
+        return self._normalize_unit_type(self.profile.indoor_unit_source) in {
+            self._normalize_unit_type(indoor_unit_source)
+            for indoor_unit_source in indoor_unit_sources
         }
 
     def _normalize_unit_type(self, unit_type: str | None) -> str | None:
