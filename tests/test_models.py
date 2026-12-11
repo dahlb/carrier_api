@@ -18,7 +18,13 @@ from carrier_api import (
     System,
 )
 from carrier_api.config import ConfigZone, ConfigZoneActivity, active_schedule_periods
-from carrier_api.const import ActivityTypes, FanModes, HeatSourceTypes, SystemModes
+from carrier_api.const import (
+    ActivityTypes,
+    FanModes,
+    HeatSourceTypes,
+    SystemModes,
+    TemperatureUnits,
+)
 from carrier_api.status import StatusUnit, StatusZone
 from carrier_api.util import safely_get_json_value
 
@@ -297,6 +303,26 @@ def test_status_modes_zone_conditioning_and_serialization(
         _ = unknown_zone.zone_conditioning_const
     with pytest.raises(ValueError, match="Unknown mode: fanonly"):
         _ = unknown_status.mode_const
+
+
+def test_status_tolerates_missing_unit_time_and_zones(system_response: dict[str, Any]) -> None:
+    """Build a status when Carrier returns ``null`` for the unit, time, and zones.
+
+    Args:
+        system_response: The parsed systems response fixture.
+    """
+    status_raw = deepcopy(system_response["infinitySystems"][0]["status"])
+    status_raw.update({"cfgem": None, "utcTime": None, "zones": None})
+
+    status = Status(status_raw)
+
+    assert status.temperature_unit is None
+    assert status.time_stamp is None
+    assert status.zones == []
+    assert status.as_dict()["temperature_unit"] is None
+    assert Status(system_response["infinitySystems"][0]["status"]).temperature_unit == (
+        TemperatureUnits.FAHRENHEIT
+    )
 
 
 @pytest.mark.parametrize(

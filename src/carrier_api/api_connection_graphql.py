@@ -856,8 +856,15 @@ class ApiConnectionGraphql:
         systems = []
         for system_response in systems_response["infinitySystems"]:
             profile = Profile(raw=system_response["profile"])
-            status = Status(raw=system_response["status"])
             config = Config(raw=system_response["config"])
+            status_raw = system_response["status"]
+            if status_raw.get("cfgem") is None and config.temperature_unit is not None:
+                # The configured unit is the same setting, so it stands in when
+                # Carrier leaves the status copy empty. Storing it on the raw
+                # status keeps it through later websocket status merges.
+                _LOGGER.debug("status has no temperature unit, using the configured unit")
+                status_raw["cfgem"] = config.temperature_unit
+            status = Status(raw=status_raw)
             energy_response = await self.get_energy(profile.serial)
             energy = Energy(raw=energy_response["infinityEnergy"])
             systems.append(System(profile=profile, status=status, config=config, energy=energy))
