@@ -403,6 +403,7 @@ def test_config_schedule_branches_and_serialization(system_response: dict[str, A
         }
     )
     assert ventilated_config.ventilator_reminder_enabled is True
+    assert Config({**raw_config, "ventrmd": "off"}).ventilator_reminder_enabled is False
     assert ventilated_config.ventilator_interval == 6
     assert ventilated_config.home_ventilation is not None
     assert ventilated_config.home_ventilation.as_dict() == {
