@@ -1420,7 +1420,7 @@ async def test_read_queries_validate_against_captured_schema(
     assert validate(carrier_schema, captured[0].document) == []
     if method_name == "get_systems":
         query_text = print_ast(captured[0].document)
-        for field in ("ventlvl", "cfgvent", "ventrmd", "ventinterval", "ventpresent", "ventspdhtg"):
+        for field in ("ventlvl", "cfgvent", "venthtg", "ventspdhtg", "ventclg", "ventspdclg"):
             assert field in query_text
 
 

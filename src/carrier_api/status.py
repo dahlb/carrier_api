@@ -268,7 +268,7 @@ class Status:
         if self.raw.get("humid") is not None:
             self.humidifier_on: bool = safely_get_json_value(self.raw, "humid", str) == "on"
         self.uv_lamp_level: int = safely_get_json_value(self.raw, "uvlvl", int)
-        self.ventilator_level: int = safely_get_json_value(self.raw, "ventlvl", int)
+        self.ventilator_level: int | None = safely_get_json_value(self.raw, "ventlvl", int)
         self.is_disconnected: bool = safely_get_json_value(self.raw, "isDisconnected", bool)
         if self.raw.get("odu") is not None:
             self.outdoor_unit = StatusUnit(self.raw["odu"])

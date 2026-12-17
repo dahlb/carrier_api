@@ -357,8 +357,6 @@ class Config:
     uv_enabled: bool | None = None
     humidifier_enabled: bool | None = None
     ventilator_enabled: bool | None = None
-    ventilator_reminder_enabled: bool | None = None
-    ventilator_interval: int | None = None
     home_ventilation: ConfigVentilation | None = None
     away_ventilation: ConfigVentilation | None = None
     vacation_ventilation: ConfigVentilation | None = None
@@ -386,11 +384,6 @@ class Config:
         self.uv_enabled = safely_get_json_value(self.raw, "cfguv") == "on"
         self.humidifier_enabled = safely_get_json_value(self.raw, "cfghumid") == "on"
         self.ventilator_enabled = safely_get_json_value(self.raw, "cfgvent") == "on"
-        raw_ventilator_reminder = safely_get_json_value(self.raw, "ventrmd")
-        self.ventilator_reminder_enabled = (
-            None if raw_ventilator_reminder is None else raw_ventilator_reminder == "on"
-        )
-        self.ventilator_interval = safely_get_json_value(self.raw, "ventinterval", int)
         self.home_ventilation = self._ventilation("humidityHome")
         self.away_ventilation = self._ventilation("humidityAway")
         self.vacation_ventilation = self._ventilation("humidityVacation")
