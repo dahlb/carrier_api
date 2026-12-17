@@ -246,6 +246,15 @@ def test_status_modes_zone_conditioning_and_serialization(
     assert updated_zone.current_status_activity_type == ActivityTypes.HOME
     assert status.as_dict()["time_stamp"] == datetime(2025, 3, 3, 13, 42, 34, 328000, UTC)
     assert status.as_dict()["uv_lamp_level"] == 100
+    assert status.ventilator_level == 100
+    assert status.as_dict()["ventilator_level"] == 100
+    assert Status({**raw_status, "ventlvl": "26"}).ventilator_level == 26
+    assert (
+        Status(
+            {key: value for key, value in raw_status.items() if key != "ventlvl"}
+        ).ventilator_level
+        is None
+    )
     assert status.outdoor_unit is not None
     assert status.outdoor_unit.as_dict() == {
         "type": "ac2stgeverest",
@@ -368,6 +377,8 @@ def test_config_schedule_branches_and_serialization(system_response: dict[str, A
     assert held_zone.current_scheduled_activity() is held_zone.find_activity(ActivityTypes.MANUAL)
     assert zone.next_activity_time() is not None
     assert config.humidifier_heat_target == 35
+    assert config.ventilator_enabled is False
+    assert Config({**raw_config, "cfgvent": "on"}).ventilator_enabled is True
     assert config.as_dict()["zones"][0]["activities"][-1]["type"] == "vacation"
     assert config.as_dict()["zones"][0]["current_activity"]["from_status"] is None
     assert repr(config) == str(config.as_dict())
