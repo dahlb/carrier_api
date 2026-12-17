@@ -21,6 +21,7 @@ class Profile:
     outdoor_model: str | None = None
     outdoor_serial: str | None = None
     outdoor_unit_type: str | None = None
+    ventilator_present: str | None = None
 
     def __init__(
         self,
@@ -44,6 +45,7 @@ class Profile:
         self.outdoor_model = safely_get_json_value(self.raw, "outdoorModel")
         self.outdoor_serial = safely_get_json_value(self.raw, "outdoorSerial")
         self.outdoor_unit_type = safely_get_json_value(self.raw, "odutype")
+        self.ventilator_present = safely_get_json_value(self.raw, "ventpresent")
 
     def as_dict(self) -> dict[str, Any]:
         """Return a dictionary representation suitable for logs and debugging.
@@ -64,6 +66,7 @@ class Profile:
             "outdoor_model": self.outdoor_model,
             "outdoor_serial": self.outdoor_serial,
             "outdoor_unit_type": self.outdoor_unit_type,
+            "ventilator_present": self.ventilator_present,
         }
 
     def __repr__(self) -> str:

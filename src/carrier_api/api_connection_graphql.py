@@ -642,6 +642,7 @@ class ApiConnectionGraphql:
                   outdoorModel
                   outdoorSerial
                   odutype
+                  ventpresent
                 }
                 status {
                   localTime
@@ -707,6 +708,8 @@ class ApiConnectionGraphql:
                   vacat
                   filtertype
                   filterinterval
+                  ventrmd
+                  ventinterval
                   humidityVacation {
                     rclgovercool
                     ventspdclg
@@ -758,6 +761,10 @@ class ApiConnectionGraphql:
                     rhtg
                     rclg
                     rclgovercool
+                    venthtg
+                    ventspdhtg
+                    ventclg
+                    ventspdclg
                   }
                   humidityHome {
                     humid
@@ -765,6 +772,10 @@ class ApiConnectionGraphql:
                     rhtg
                     rclg
                     rclgovercool
+                    venthtg
+                    ventspdhtg
+                    ventclg
+                    ventspdclg
                   }
                 }
               }

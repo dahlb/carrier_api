@@ -44,7 +44,10 @@ def test_profile_as_dict_and_string_representations(system_response: dict[str, A
         "outdoor_model": "24ANB736A00310",
         "outdoor_serial": "SERIALXXXXX",
         "outdoor_unit_type": "ac2stg",
+        "ventilator_present": None,
     }
+    raw_profile = system_response["infinitySystems"][0]["profile"]
+    assert Profile({**raw_profile, "ventpresent": "on"}).ventilator_present == "on"
     assert repr(profile) == str(profile.as_dict())
     assert str(profile) == str(profile.as_dict())
 
@@ -379,6 +382,41 @@ def test_config_schedule_branches_and_serialization(system_response: dict[str, A
     assert config.humidifier_heat_target == 35
     assert config.ventilator_enabled is False
     assert Config({**raw_config, "cfgvent": "on"}).ventilator_enabled is True
+    assert config.ventilator_reminder_enabled is None
+    assert config.ventilator_interval is None
+    assert config.home_ventilation is not None
+    assert config.home_ventilation.heating is None
+    assert config.vacation_ventilation is not None
+    assert config.vacation_ventilation.heating_speed == "high"
+    ventilated_config = Config(
+        {
+            **raw_config,
+            "ventrmd": "on",
+            "ventinterval": "6",
+            "humidityHome": {
+                **raw_config["humidityHome"],
+                "venthtg": "on",
+                "ventspdhtg": "low",
+                "ventclg": "off",
+                "ventspdclg": "high",
+            },
+        }
+    )
+    assert ventilated_config.ventilator_reminder_enabled is True
+    assert ventilated_config.ventilator_interval == 6
+    assert ventilated_config.home_ventilation is not None
+    assert ventilated_config.home_ventilation.as_dict() == {
+        "heating": "on",
+        "heating_speed": "low",
+        "cooling": "off",
+        "cooling_speed": "high",
+    }
+    assert repr(ventilated_config.home_ventilation) == str(
+        ventilated_config.home_ventilation.as_dict()
+    )
+    assert str(ventilated_config.home_ventilation) == repr(ventilated_config.home_ventilation)
+    without_away = {key: value for key, value in raw_config.items() if key != "humidityAway"}
+    assert Config(without_away).away_ventilation is None
     assert config.as_dict()["zones"][0]["activities"][-1]["type"] == "vacation"
     assert config.as_dict()["zones"][0]["current_activity"]["from_status"] is None
     assert repr(config) == str(config.as_dict())
