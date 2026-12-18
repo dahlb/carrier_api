@@ -805,6 +805,87 @@ def test_safely_get_json_value_unwraps_single_value_objects() -> None:
     assert safely_get_json_value(payload, "opstat") is None
 
 
+@pytest.mark.parametrize(
+    ("payload", "key", "cast", "expected"),
+    [
+        # Shapes seen in live diagnostic-device-info data from an Infinity heat pump.
+        (
+            {
+                "dischargepressure": {
+                    "attr": "unit",
+                    "attr_value": "PSI",
+                    "dischargepressure": "154",
+                }
+            },
+            "dischargepressure",
+            float,
+            154.0,
+        ),
+        (
+            {"outdoorfanrpm": {"attr": "unit", "attr_value": "RPM", "outdoorfanrpm": "0"}},
+            "outdoorfanrpm",
+            int,
+            0,
+        ),
+        ({"dcbusvoltage": {"_": "335.2", "dcbusvoltage": "335.2"}}, "dcbusvoltage", float, 335.2),
+        (
+            {
+                "ipmtemperature": {
+                    "_": "41",
+                    "ipmtemperature": "41",
+                    "attr": "unit",
+                    "attr_value": "F",
+                }
+            },
+            "ipmtemperature",
+            float,
+            41.0,
+        ),
+        (
+            {"exvposvi": {"attr": "unit", "attr_value": "%", "exvposvi": "N/A"}},
+            "exvposvi",
+            None,
+            "N/A",
+        ),
+        (
+            {"odu": {"aclinecurrent": {"attr": "unit", "attr_value": "A", "aclinecurrent": "5.5"}}},
+            "odu.aclinecurrent",
+            float,
+            5.5,
+        ),
+    ],
+)
+def test_safely_get_json_value_unwraps_attribute_tagged_values(
+    payload: dict[str, Any], key: str, cast: Any, expected: Any
+) -> None:
+    """Unwrap a field's own key when it only sits next to wrapper metadata.
+
+    Args:
+        payload: Raw JSON fragment as Carrier sends it.
+        key: Dot-separated lookup path.
+        cast: Optional cast to apply.
+        expected: The unwrapped (and cast) value.
+    """
+    assert safely_get_json_value(payload, key, cast) == expected
+
+
+@pytest.mark.parametrize(
+    "wrapped",
+    [
+        {"dischargepressure": "154", "other": "1"},
+        {"attr": "unit", "attr_value": "PSI"},
+        {"min": 400, "max": 600},
+    ],
+)
+def test_safely_get_json_value_leaves_other_objects_alone(wrapped: dict[str, Any]) -> None:
+    """Keep objects that are not a wrapped scalar of the requested field.
+
+    Args:
+        wrapped: An object that must be returned unchanged.
+    """
+    assert safely_get_json_value({"dischargepressure": wrapped}, "dischargepressure") == wrapped
+
+
 def test_safely_get_json_value_returns_none_when_cast_raises_type_error() -> None:
     """Return None rather than raising when a value's type cannot be cast."""
     payload = {"cfm": {"min": 400, "max": 600}, "linevolt": ["249"]}
