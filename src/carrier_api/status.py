@@ -34,14 +34,19 @@ def _lockout_active(status_unit_json: dict[str, Any]) -> bool | None:
 class StatusUnit:
     """Runtime status details for a Carrier indoor or outdoor unit.
 
-    Outdoor units also report refrigerant and electrical readings. Those arrive
-    in ``diagnostic-device-info`` and ``InfinityStatus`` websocket messages;
-    the GraphQL status query does not request them, so they are absent until
-    such a message is applied. Carrier tags the units of line current (A), discharge
-    pressure (PSI) and the inverter (IPM) module temperature (°F). Discharge
-    superheat (a °F difference), DC bus voltage (V) and the PFC module
-    temperature arrive untagged. ``expansion_valve_position`` is Carrier's raw
-    EXV position and ``operating_mode`` its text, for example ``heating``.
+    Outdoor units also report refrigerant and electrical readings. The GraphQL
+    status query requests the coil, suction and discharge temperatures, suction
+    pressure and superheat, line voltage, compressor rpm, EXV position and
+    operating mode; websocket messages keep them current between refreshes.
+    Line current, discharge pressure and superheat, outdoor fan rpm, DC bus
+    voltage and the inverter (IPM) and PFC module temperatures only arrive in
+    ``diagnostic-device-info`` and ``InfinityStatus`` websocket messages, so
+    they are absent until such a message is applied. Carrier tags the units of
+    line current (A), discharge pressure (PSI) and the IPM temperature (°F).
+    Discharge superheat (a °F difference), DC bus voltage (V) and the PFC
+    module temperature arrive untagged. ``expansion_valve_position`` is
+    Carrier's raw EXV position and ``operating_mode`` its text, for example
+    ``heating``. A unit that does not report a reading leaves it absent.
     """
 
     def __init__(self, status_unit_json: dict[str, Any]) -> None:

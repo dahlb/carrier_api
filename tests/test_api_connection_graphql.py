@@ -10,7 +10,15 @@ from typing import Any, ClassVar, Self, cast
 from aiohttp import ClientConnectionError, ClientError, ClientSession
 from gql import GraphQLRequest, gql
 from gql.transport.exceptions import TransportQueryError, TransportServerError
-from graphql import GraphQLSchema, build_client_schema, print_ast, validate
+from graphql import (
+    FieldNode,
+    GraphQLSchema,
+    OperationDefinitionNode,
+    SelectionSetNode,
+    build_client_schema,
+    print_ast,
+    validate,
+)
 import pytest
 
 import carrier_api
@@ -2068,3 +2076,93 @@ async def test_set_system_vacation_sends_only_system_flag(
         "ok": True,
         "variables": {"input": {"serial": "ABC123", "vacat": expected}},
     }
+
+
+def _selected_fields(selection_set: SelectionSetNode | None, path: tuple[str, ...]) -> set[str]:
+    """Return the field names selected at a path in a GraphQL selection set.
+
+    Args:
+        selection_set: Selection set to start from.
+        path: Field names to descend through, outermost first.
+
+    Returns:
+        The names of the fields selected at the end of the path, empty when the
+        path is not selected.
+    """
+    for name in path:
+        if selection_set is None:
+            return set()
+        selection_set = next(
+            (
+                selection.selection_set
+                for selection in selection_set.selections
+                if isinstance(selection, FieldNode) and selection.name.value == name
+            ),
+            None,
+        )
+    if selection_set is None:
+        return set()
+    return {
+        selection.name.value
+        for selection in selection_set.selections
+        if isinstance(selection, FieldNode)
+    }
+
+
+@pytest.mark.asyncio
+async def test_systems_query_requests_unit_readings_and_damper_position(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Request the readings the models parse, so they have values after a refresh.
+
+    Without them the outdoor unit readings and zone damper positions stay empty
+    until a websocket message supplies them.
+
+    Args:
+        monkeypatch: Pytest fixture used to capture the outgoing request.
+    """
+    connection = ApiConnectionGraphql(
+        username="user@example.com",
+        password="password",
+        client_session=cast("ClientSession", FakeSession()),
+    )
+    captured: list[GraphQLRequest] = []
+
+    async def capture_query(
+        operation_name: str, query: GraphQLRequest, variable_values: dict[str, Any]
+    ) -> dict[str, Any]:
+        """Record the request instead of sending it.
+
+        Args:
+            operation_name: GraphQL operation name.
+            query: Parsed GraphQL request.
+            variable_values: GraphQL variables.
+
+        Returns:
+            An empty response.
+        """
+        captured.append(query)
+        return {}
+
+    monkeypatch.setattr(connection, "authed_query", capture_query)
+    await connection.get_systems()
+
+    (operation,) = captured[0].document.definitions
+    assert isinstance(operation, OperationDefinitionNode)
+    status_path = ("infinitySystems", "status")
+    assert {
+        "opmode",
+        "oducoiltmp",
+        "linevolt",
+        "comprpm",
+        "suctpress",
+        "sucttemp",
+        "suctsupheat",
+        "dischargetmp",
+        "exvpos",
+    } <= _selected_fields(operation.selection_set, (*status_path, "odu"))
+    assert "damperposition" in _selected_fields(operation.selection_set, (*status_path, "zones"))
+    # Carrier rejects the whole query when it includes config.staticPressure.
+    assert "staticPressure" not in _selected_fields(
+        operation.selection_set, ("infinitySystems", "config")
+    )
