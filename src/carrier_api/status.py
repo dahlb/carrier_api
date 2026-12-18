@@ -209,6 +209,7 @@ class StatusZone:
             "heat_set_point": self.heat_set_point,
             "cool_set_point": self.cool_set_point,
             "conditioning": self.conditioning,
+            "damper_position": self.damper_position,
         }
 
     def __repr__(self) -> str:
