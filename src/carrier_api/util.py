@@ -4,6 +4,8 @@ from collections.abc import Callable, Mapping
 from logging import getLogger
 from typing import Any
 
+from .const import VALUE_WRAPPER_METADATA_KEYS
+
 _LOGGER = getLogger(__name__)
 
 
@@ -18,7 +20,10 @@ def safely_get_json_value(
     invalid indexes, and incompatible container types resolve to ``None`` so
     model constructors can tolerate partial Carrier payloads. Carrier sometimes
     wraps a scalar in a single-key object, either ``{"_": value}`` or one keyed
-    by the field's own name, so those are unwrapped to the inner value. String
+    by the field's own name, so those are unwrapped to the inner value. The
+    field's own key is also unwrapped when it only sits next to wrapper
+    metadata (``_``, ``attr``, ``attr_value``), as in
+    ``{"attr": "unit", "attr_value": "PSI", "dischargepressure": "154"}``. String
     values of ``"none"`` are normalized to ``None`` before optional casting.
 
     Args:
@@ -41,10 +46,14 @@ def safely_get_json_value(
                 except TypeError, KeyError, ValueError, IndexError:
                     value = None
 
-    if isinstance(value, Mapping) and len(value) == 1:
-        ((wrapper_key, wrapped_value),) = value.items()
-        if wrapper_key in ("_", key.rsplit(".", maxsplit=1)[-1]):
-            value = wrapped_value
+    if isinstance(value, Mapping):
+        field_name = key.rsplit(".", maxsplit=1)[-1]
+        if len(value) == 1:
+            ((wrapper_key, wrapped_value),) = value.items()
+            if wrapper_key in ("_", field_name):
+                value = wrapped_value
+        elif field_name in value and set(value) - {field_name} <= VALUE_WRAPPER_METADATA_KEYS:
+            value = value[field_name]
 
     try:
         if value.lower() == "none":

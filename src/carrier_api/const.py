@@ -61,3 +61,8 @@ WEBSOCKET_STABLE_CONNECTION_SECONDS: float = 60
 # Refresh the access token this many seconds before Carrier's stated expiry so
 # requests in flight do not carry a token that expires mid-request.
 TOKEN_REFRESH_MARGIN_SECONDS: float = 60
+
+# Keys Carrier adds next to a field's own key when it wraps a scalar, e.g.
+# ``{"attr": "unit", "attr_value": "PSI", "dischargepressure": "154"}`` or
+# ``{"_": "335.2", "dcbusvoltage": "335.2"}``.
+VALUE_WRAPPER_METADATA_KEYS: frozenset[str] = frozenset({"_", "attr", "attr_value"})
