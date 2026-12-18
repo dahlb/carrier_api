@@ -2,12 +2,15 @@
 
 import asyncio
 from datetime import UTC, datetime, timedelta
+import json
 import logging
+from pathlib import Path
 from typing import Any, ClassVar, Self, cast
 
 from aiohttp import ClientConnectionError, ClientError, ClientSession
 from gql import GraphQLRequest, gql
 from gql.transport.exceptions import TransportQueryError, TransportServerError
+from graphql import GraphQLSchema, build_client_schema, print_ast, validate
 import pytest
 
 import carrier_api
@@ -1349,6 +1352,76 @@ async def test_query_helpers_send_expected_operation_and_variables(
         ("getInfinitySystems", {"userName": "user@example.com"}),
         ("getInfinityEnergy", {"serial": "SERIAL"}),
     ]
+
+
+@pytest.fixture(scope="module")
+def carrier_schema() -> GraphQLSchema:
+    """Build the captured Carrier GraphQL schema from ``schema.graphql``.
+
+    Returns:
+        The client schema built from the stored introspection result.
+    """
+    introspection = json.loads((Path(__file__).parent.parent / "schema.graphql").read_text())
+    return build_client_schema(introspection)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("method_name", "args"),
+    [
+        ("get_user_info", ()),
+        ("get_systems", ()),
+        ("get_energy", ("SERIAL",)),
+    ],
+)
+async def test_read_queries_validate_against_captured_schema(
+    monkeypatch: pytest.MonkeyPatch,
+    carrier_schema: GraphQLSchema,
+    method_name: str,
+    args: tuple[str, ...],
+) -> None:
+    """Validate each read query against the captured Carrier schema.
+
+    Catches misspelled or removed fields before Carrier rejects the query at runtime.
+
+    Args:
+        monkeypatch: Pytest fixture used to capture the outgoing request.
+        carrier_schema: Captured Carrier GraphQL schema.
+        method_name: Connection method that sends the query.
+        args: Positional arguments for the method.
+    """
+    connection = ApiConnectionGraphql(
+        username="user@example.com",
+        password="password",
+        client_session=cast("ClientSession", FakeSession()),
+    )
+    captured: list[GraphQLRequest] = []
+
+    async def capture_query(
+        operation_name: str, query: GraphQLRequest, variable_values: dict[str, Any]
+    ) -> dict[str, Any]:
+        """Record the request instead of sending it.
+
+        Args:
+            operation_name: GraphQL operation name.
+            query: Parsed GraphQL request.
+            variable_values: GraphQL variables.
+
+        Returns:
+            An empty response.
+        """
+        captured.append(query)
+        return {}
+
+    monkeypatch.setattr(connection, "authed_query", capture_query)
+    await getattr(connection, method_name)(*args)
+
+    assert len(captured) == 1
+    assert validate(carrier_schema, captured[0].document) == []
+    if method_name == "get_systems":
+        query_text = print_ast(captured[0].document)
+        for field in ("ventlvl", "cfgvent", "venthtg", "ventspdhtg", "ventclg", "ventspdclg"):
+            assert field in query_text
 
 
 @pytest.mark.asyncio

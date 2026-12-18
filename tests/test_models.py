@@ -17,7 +17,12 @@ from carrier_api import (
     Status,
     System,
 )
-from carrier_api.config import ConfigZone, ConfigZoneActivity, active_schedule_periods
+from carrier_api.config import (
+    ConfigVentilation,
+    ConfigZone,
+    ConfigZoneActivity,
+    active_schedule_periods,
+)
 from carrier_api.const import ActivityTypes, FanModes, HeatSourceTypes, SystemModes
 from carrier_api.status import StatusUnit, StatusZone
 from carrier_api.util import safely_get_json_value
@@ -965,3 +970,133 @@ def test_compressor_rpm_is_none_when_not_reported(system_response: dict[str, Any
     assert status.outdoor_unit.compressor_rpm is None
     assert status.indoor_unit is not None
     assert status.indoor_unit.compressor_rpm is None
+
+
+@pytest.mark.parametrize(
+    ("ventlvl", "expected"),
+    [
+        (92, 92),
+        ("92", 92),
+        ({"_": "92"}, 92),
+        (0, 0),
+    ],
+)
+def test_status_reads_ventilator_level(
+    system_response: dict[str, Any], ventlvl: Any, expected: int
+) -> None:
+    """Read the ventilator maintenance level (percent used) from ``ventlvl``.
+
+    Args:
+        system_response: Parsed systems fixture.
+        ventlvl: Raw ``ventlvl`` value as Carrier may report it.
+        expected: The integer level it should map to.
+    """
+    raw_status = system_response["infinitySystems"][0]["status"]
+    status = Status({**raw_status, "ventlvl": ventlvl})
+
+    assert status.ventilator_level == expected
+    assert status.as_dict()["ventilator_level"] == expected
+
+
+def test_ventilator_level_is_none_when_not_reported(system_response: dict[str, Any]) -> None:
+    """Leave the ventilator level unset when the payload does not carry it.
+
+    Args:
+        system_response: Parsed systems fixture.
+    """
+    raw_status = system_response["infinitySystems"][0]["status"]
+    status = Status({key: value for key, value in raw_status.items() if key != "ventlvl"})
+
+    assert status.ventilator_level is None
+
+
+@pytest.mark.parametrize(
+    ("cfgvent", "expected"),
+    [
+        ("on", True),
+        ("off", False),
+        (None, False),
+    ],
+)
+def test_config_reads_ventilator_enabled(
+    system_response: dict[str, Any], cfgvent: str | None, expected: bool
+) -> None:
+    """Map ``cfgvent`` to ``ventilator_enabled`` like ``cfguv`` and ``cfghumid``.
+
+    Args:
+        system_response: Parsed systems fixture.
+        cfgvent: Raw ``cfgvent`` value, or None to leave the key out.
+        expected: The expected ``ventilator_enabled`` value.
+    """
+    raw_config = {
+        key: value
+        for key, value in system_response["infinitySystems"][0]["config"].items()
+        if key != "cfgvent"
+    }
+    if cfgvent is not None:
+        raw_config["cfgvent"] = cfgvent
+
+    assert Config(raw_config).ventilator_enabled is expected
+
+
+@pytest.mark.parametrize(
+    ("profile_key", "attribute"),
+    [
+        ("humidityHome", "home_ventilation"),
+        ("humidityAway", "away_ventilation"),
+        ("humidityVacation", "vacation_ventilation"),
+    ],
+)
+def test_config_reads_ventilation_settings_per_profile(
+    system_response: dict[str, Any], profile_key: str, attribute: str
+) -> None:
+    """Read the ventilator mode and speed for each humidity profile.
+
+    Args:
+        system_response: Parsed systems fixture.
+        profile_key: Raw config key of the humidity profile.
+        attribute: Config attribute that exposes the profile's ventilator settings.
+    """
+    raw_config = deepcopy(system_response["infinitySystems"][0]["config"])
+    raw_config[profile_key] = {
+        **raw_config[profile_key],
+        "venthtg": {"_": "auto"},
+        "ventspdhtg": "low",
+        "ventclg": "off",
+        "ventspdclg": "high",
+    }
+
+    ventilation = getattr(Config(raw_config), attribute)
+
+    assert isinstance(ventilation, ConfigVentilation)
+    assert ventilation.as_dict() == {
+        "heating": "auto",
+        "heating_speed": "low",
+        "cooling": "off",
+        "cooling_speed": "high",
+    }
+    assert repr(ventilation) == str(ventilation.as_dict())
+    assert str(ventilation) == repr(ventilation)
+
+
+def test_config_ventilation_handles_missing_fields_and_profiles(
+    system_response: dict[str, Any],
+) -> None:
+    """Leave ventilator settings unset when Carrier omits the fields or the profile.
+
+    Args:
+        system_response: Parsed systems fixture.
+    """
+    raw_config = system_response["infinitySystems"][0]["config"]
+    config = Config(raw_config)
+
+    # The fixture's Home profile carries no ventilator fields; its Vacation profile does.
+    assert config.home_ventilation is not None
+    assert config.home_ventilation.as_dict() == dict.fromkeys(
+        ("heating", "heating_speed", "cooling", "cooling_speed")
+    )
+    assert config.vacation_ventilation is not None
+    assert config.vacation_ventilation.heating == "off"
+    assert config.vacation_ventilation.heating_speed == "high"
+    without_away = {key: value for key, value in raw_config.items() if key != "humidityAway"}
+    assert Config(without_away).away_ventilation is None

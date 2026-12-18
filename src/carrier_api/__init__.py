@@ -3,7 +3,7 @@
 from .api_connection_graphql import ApiConnectionGraphql
 from .api_websocket import ApiWebsocket
 from .api_websocket_data_updater import WebsocketDataUpdater
-from .config import Config, ConfigZone, ConfigZoneActivity
+from .config import Config, ConfigVentilation, ConfigZone, ConfigZoneActivity
 from .const import ActivityTypes, FanModes, HeatSourceTypes, SystemModes, TemperatureUnits
 from .energy import (
     ENERGY_USAGE_METRIC_LABELS,
@@ -43,6 +43,7 @@ __all__ = [
     "CarrierApiTokenRefreshError",
     "CarrierApiWebsocketError",
     "Config",
+    "ConfigVentilation",
     "ConfigZone",
     "ConfigZoneActivity",
     "Energy",

@@ -758,6 +758,10 @@ class ApiConnectionGraphql:
                     rhtg
                     rclg
                     rclgovercool
+                    venthtg
+                    ventspdhtg
+                    ventclg
+                    ventspdclg
                   }
                   humidityHome {
                     humid
@@ -765,6 +769,10 @@ class ApiConnectionGraphql:
                     rhtg
                     rclg
                     rclgovercool
+                    venthtg
+                    ventspdhtg
+                    ventclg
+                    ventspdclg
                   }
                 }
               }

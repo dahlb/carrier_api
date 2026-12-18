@@ -757,6 +757,53 @@ async def test_config_message_updates_the_activity_of_the_same_type(
 
 
 @pytest.mark.asyncio
+async def test_config_message_updates_ventilation_settings(
+    data_updater: WebsocketDataUpdater,
+    carrier_system: System,
+) -> None:
+    """Merge a ventilator speed change into the Home profile without losing humidifier settings.
+
+    Args:
+        data_updater: Websocket updater under test.
+        carrier_system: Prepared system model that receives the update.
+    """
+    humidifier_heat_target = carrier_system.config.humidifier_heat_target
+    message = json.dumps(
+        {
+            "messageType": "InfinityConfig",
+            "deviceId": "SERIALXXX",
+            "humidityHome": {"venthtg": "auto", "ventspdhtg": "low"},
+        }
+    )
+
+    await data_updater.message_handler(message)
+
+    home_ventilation = carrier_system.config.home_ventilation
+    assert home_ventilation is not None
+    assert home_ventilation.heating == "auto"
+    assert home_ventilation.heating_speed == "low"
+    assert carrier_system.config.humidifier_heat_target == humidifier_heat_target
+
+
+@pytest.mark.asyncio
+async def test_status_message_updates_ventilator_level(
+    data_updater: WebsocketDataUpdater,
+    carrier_system: System,
+) -> None:
+    """Merge a ventilator maintenance level change into the status model.
+
+    Args:
+        data_updater: Websocket updater under test.
+        carrier_system: Prepared system model that receives the update.
+    """
+    message = json.dumps({"messageType": "InfinityStatus", "deviceId": "SERIALXXX", "ventlvl": 93})
+
+    await data_updater.message_handler(message)
+
+    assert carrier_system.status.ventilator_level == 93
+
+
+@pytest.mark.asyncio
 @pytest.mark.parametrize(
     "websocket_message_str", ["messages/status_unknown_device.json"], indirect=True
 )

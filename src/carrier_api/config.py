@@ -75,6 +75,52 @@ class ConfigZoneActivity:
         return str(self.as_dict())
 
 
+class ConfigVentilation:
+    """Configured ventilator (ERV/HRV) mode and speed for one humidity profile."""
+
+    def __init__(self, humidity_profile_json: dict[str, Any]) -> None:
+        """Build ventilator settings from a Carrier humidity profile.
+
+        Args:
+            humidity_profile_json: Raw ``humidityHome``, ``humidityAway`` or
+                ``humidityVacation`` object from the system configuration.
+        """
+        self.heating: str | None = safely_get_json_value(humidity_profile_json, "venthtg")
+        self.heating_speed: str | None = safely_get_json_value(humidity_profile_json, "ventspdhtg")
+        self.cooling: str | None = safely_get_json_value(humidity_profile_json, "ventclg")
+        self.cooling_speed: str | None = safely_get_json_value(humidity_profile_json, "ventspdclg")
+
+    def as_dict(self) -> dict[str, Any]:
+        """Return a dictionary representation of the ventilator settings.
+
+        Returns:
+            A dictionary containing the ventilator mode and speed for heating
+            and cooling.
+        """
+        return {
+            "heating": self.heating,
+            "heating_speed": self.heating_speed,
+            "cooling": self.cooling,
+            "cooling_speed": self.cooling_speed,
+        }
+
+    def __repr__(self) -> str:
+        """Return a developer-readable representation of the ventilator settings.
+
+        Returns:
+            The ventilator settings dictionary representation converted to a string.
+        """
+        return str(self.as_dict())
+
+    def __str__(self) -> str:
+        """Return a readable string representation of the ventilator settings.
+
+        Returns:
+            The ventilator settings representation converted to a string.
+        """
+        return str(self.as_dict())
+
+
 class ConfigZone:
     """Configurable schedule, hold, and activity settings for one zone."""
 
@@ -310,6 +356,10 @@ class Config:
     zones: list[ConfigZone]
     uv_enabled: bool | None = None
     humidifier_enabled: bool | None = None
+    ventilator_enabled: bool | None = None
+    home_ventilation: ConfigVentilation | None = None
+    away_ventilation: ConfigVentilation | None = None
+    vacation_ventilation: ConfigVentilation | None = None
     humidifier_heat_target: int | None = None
 
     def __init__(
@@ -333,6 +383,10 @@ class Config:
         self.vacation_enabled = safely_get_json_value(self.raw, "vacat") == "on"
         self.uv_enabled = safely_get_json_value(self.raw, "cfguv") == "on"
         self.humidifier_enabled = safely_get_json_value(self.raw, "cfghumid") == "on"
+        self.ventilator_enabled = safely_get_json_value(self.raw, "cfgvent") == "on"
+        self.home_ventilation = self._ventilation("humidityHome")
+        self.away_ventilation = self._ventilation("humidityAway")
+        self.vacation_ventilation = self._ventilation("humidityVacation")
         self.humidifier_heat_target = safely_get_json_value(self.raw, "humidityHome.rhtg", int)
         if self.humidifier_heat_target is not None:
             self.humidifier_heat_target = self.humidifier_heat_target * 5
@@ -346,6 +400,21 @@ class Config:
         for zone_json in safely_get_json_value(self.raw, "zones"):
             if safely_get_json_value(zone_json, "enabled") == "on":
                 self.zones.append(ConfigZone(zone_json=zone_json, vacation_json=vacation_json))
+
+    def _ventilation(self, profile_key: str) -> ConfigVentilation | None:
+        """Build ventilator settings from one humidity profile of the raw config.
+
+        Args:
+            profile_key: Raw config key of the humidity profile, such as
+                ``humidityHome``.
+
+        Returns:
+            The profile's ventilator settings, or None when Carrier omits the profile.
+        """
+        profile_json = self.raw.get(profile_key)
+        if not isinstance(profile_json, dict):
+            return None
+        return ConfigVentilation(profile_json)
 
     def as_dict(self, status_zones: list[StatusZone] | None = None) -> dict[str, Any]:
         """Return a dictionary representation of the system configuration.
