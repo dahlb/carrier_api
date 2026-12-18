@@ -57,10 +57,13 @@ class EntryLevelZone:
             "temperature": self.temperature,
             "humidity": self.humidity,
             "cool_set_point": self.cool_set_point,
+            "cool_set_point_min": self.cool_set_point_min,
             "heat_set_point": self.heat_set_point,
+            "heat_set_point_max": self.heat_set_point_max,
             "fan_mode": self.fan_mode,
             "schedule_enabled": self.schedule_enabled,
             "hold_end_time": self.hold_end_time,
+            "hold_countdown": self.hold_countdown,
             "stage_status": self.stage_status,
             "outdoor_temperature": self.outdoor_temperature,
         }
@@ -118,6 +121,7 @@ class EntryLevelSystem:
             "location_id": self.location_id,
             "temperature_unit": self.temperature_unit,
             "is_connected": self.is_connected,
+            "device_id": self.device_id,
             "zones": [zone.as_dict() for zone in self.zones],
         }
 

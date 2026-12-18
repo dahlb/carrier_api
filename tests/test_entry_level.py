@@ -54,6 +54,11 @@ def test_entry_level_system_parsing_and_serialization() -> None:
     assert zone.on_hold is False
 
     assert system.as_dict()["zones"][0]["cool_set_point"] == 77.0
+    assert system.as_dict()["device_id"] == system.device_id
+    zone_dict = zone.as_dict()
+    assert zone_dict["cool_set_point_min"] == zone.cool_set_point_min
+    assert zone_dict["heat_set_point_max"] == zone.heat_set_point_max
+    assert zone_dict["hold_countdown"] == zone.hold_countdown
     assert repr(system) == str(system.as_dict())
     assert str(zone) == str(zone.as_dict())
 

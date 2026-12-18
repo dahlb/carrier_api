@@ -432,7 +432,20 @@ class Config:
             "temperature_unit": self.temperature_unit,
             "mode": self.mode,
             "heat_source": self.heat_source,
+            "etag": self.etag,
+            "fuel_type": self.fuel_type,
+            "gas_unit": self.gas_unit,
             "fan_enabled": self.fan_enabled,
+            "vacation_enabled": self.vacation_enabled,
+            "uv_enabled": self.uv_enabled,
+            "humidifier_enabled": self.humidifier_enabled,
+            "humidifier_heat_target": self.humidifier_heat_target,
+            "ventilator_enabled": self.ventilator_enabled,
+            "home_ventilation": self.home_ventilation.as_dict() if self.home_ventilation else None,
+            "away_ventilation": self.away_ventilation.as_dict() if self.away_ventilation else None,
+            "vacation_ventilation": self.vacation_ventilation.as_dict()
+            if self.vacation_ventilation
+            else None,
             "zones": [
                 zone.as_dict(status_zones_by_id.get(zone.api_id)) for zone in self.zones or []
             ],

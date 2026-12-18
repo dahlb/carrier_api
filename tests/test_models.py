@@ -245,6 +245,7 @@ def test_status_modes_zone_conditioning_and_serialization(
     assert status.zones[0].current_activity == ActivityTypes.WAKE
     assert status.zones[0].as_dict()["current_status_activity_type"] == "wake"
     assert "current_activity" not in status.zones[0].as_dict()
+    assert status.zones[0].as_dict()["damper_position"] == status.zones[0].damper_position
     status.zones[0].current_activity = ActivityTypes.HOME
     # Read the zone again so mypy does not keep the narrowed pre-update type.
     updated_zone = status.zones[0]
@@ -375,6 +376,18 @@ def test_config_schedule_branches_and_serialization(system_response: dict[str, A
     assert config.humidifier_heat_target == 35
     assert config.as_dict()["zones"][0]["activities"][-1]["type"] == "vacation"
     assert config.as_dict()["zones"][0]["current_activity"]["from_status"] is None
+    config_dict = config.as_dict()
+    assert config_dict["etag"] == config.etag
+    assert config_dict["fuel_type"] == config.fuel_type
+    assert config_dict["gas_unit"] == config.gas_unit
+    assert config_dict["vacation_enabled"] == config.vacation_enabled
+    assert config_dict["uv_enabled"] == config.uv_enabled
+    assert config_dict["humidifier_enabled"] == config.humidifier_enabled
+    assert config_dict["humidifier_heat_target"] == 35
+    assert config_dict["ventilator_enabled"] == config.ventilator_enabled
+    for key in ("home_ventilation", "away_ventilation", "vacation_ventilation"):
+        ventilation = getattr(config, key)
+        assert config_dict[key] == (ventilation.as_dict() if ventilation else None)
     assert repr(config) == str(config.as_dict())
     assert str(zone) == str(zone.as_dict())
 
