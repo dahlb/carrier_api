@@ -35,8 +35,13 @@ class StatusUnit:
     """Runtime status details for a Carrier indoor or outdoor unit.
 
     Outdoor units also report refrigerant and electrical readings. Those arrive
-    in ``diagnostic-device-info`` websocket messages rather than the GraphQL
-    status response, so they are absent until such a message is applied.
+    in ``diagnostic-device-info`` and ``InfinityStatus`` websocket messages;
+    the GraphQL status query does not request them, so they are absent until
+    such a message is applied. Carrier tags the units of line current (A), discharge
+    pressure (PSI) and the inverter (IPM) module temperature (°F). Discharge
+    superheat (a °F difference), DC bus voltage (V) and the PFC module
+    temperature arrive untagged. ``expansion_valve_position`` is Carrier's raw
+    EXV position and ``operating_mode`` its text, for example ``heating``.
     """
 
     def __init__(self, status_unit_json: dict[str, Any]) -> None:
@@ -70,6 +75,31 @@ class StatusUnit:
             status_unit_json, "suctsupheat", float
         )
         self.line_voltage: int | None = safely_get_json_value(status_unit_json, "linevolt", int)
+        self.line_current: float | None = safely_get_json_value(
+            status_unit_json, "aclinecurrent", float
+        )
+        self.discharge_pressure: float | None = safely_get_json_value(
+            status_unit_json, "dischargepressure", float
+        )
+        self.discharge_superheat: float | None = safely_get_json_value(
+            status_unit_json, "dischargesuperheat", float
+        )
+        self.outdoor_fan_rpm: int | None = safely_get_json_value(
+            status_unit_json, "outdoorfanrpm", int
+        )
+        self.expansion_valve_position: int | None = safely_get_json_value(
+            status_unit_json, "exvpos", int
+        )
+        self.dc_bus_voltage: float | None = safely_get_json_value(
+            status_unit_json, "dcbusvoltage", float
+        )
+        self.inverter_temperature: float | None = safely_get_json_value(
+            status_unit_json, "ipmtemperature", float
+        )
+        self.pfc_temperature: float | None = safely_get_json_value(
+            status_unit_json, "pfcmtemperature", float
+        )
+        self.operating_mode: str | None = safely_get_json_value(status_unit_json, "opmode")
         self.lockout_active: bool | None = _lockout_active(status_unit_json)
 
     def as_dict(self) -> dict[str, Any]:
@@ -91,6 +121,15 @@ class StatusUnit:
             "suction_temperature": self.suction_temperature,
             "suction_superheat": self.suction_superheat,
             "line_voltage": self.line_voltage,
+            "line_current": self.line_current,
+            "discharge_pressure": self.discharge_pressure,
+            "discharge_superheat": self.discharge_superheat,
+            "outdoor_fan_rpm": self.outdoor_fan_rpm,
+            "expansion_valve_position": self.expansion_valve_position,
+            "dc_bus_voltage": self.dc_bus_voltage,
+            "inverter_temperature": self.inverter_temperature,
+            "pfc_temperature": self.pfc_temperature,
+            "operating_mode": self.operating_mode,
             "lockout_active": self.lockout_active,
         }
         return {key: value for key, value in values.items() if value is not None}

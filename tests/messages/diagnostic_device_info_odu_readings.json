@@ -1,0 +1,68 @@
+{
+   "serial": "SERIALXXX",
+   "name": "diagnostic-device-info",
+   "value": {
+      "odu": {
+         "linevolt": 235,
+         "sucttemp": 31,
+         "dischargetmp": 107,
+         "dcbusvoltage": {
+            "dcbusvoltage": "324.2"
+         },
+         "dischargesuperheat": {
+            "dischargesuperheat": "13.32"
+         },
+         "pfcmtemperature": {
+            "pfcmtemperature": "45.6"
+         },
+         "outdoorfanrpm": {
+            "outdoorfanrpm": "310"
+         },
+         "opstat": "41",
+         "enterreftmp": 0,
+         "iducfm": 363,
+         "oducoiltmp": 32,
+         "blwrpm": 282,
+         "lat": 0,
+         "locktime": 0,
+         "comprpm": 2580,
+         "suctpress": 93,
+         "suctsupheat": 0,
+         "curtail": false,
+         "statpress": 0.03,
+         "exvpos": 23,
+         "exvposvi": {
+            "attr": "unit",
+            "attr_value": "%",
+            "exvposvi": "N/A"
+         },
+         "dischargepressure": {
+            "attr": "unit",
+            "attr_value": "PSI",
+            "dischargepressure": "265"
+         },
+         "aclinecurrent": {
+            "attr": "unit",
+            "attr_value": "A",
+            "aclinecurrent": "4.3"
+         },
+         "ipmtemperature": {
+            "attr": "unit",
+            "attr_value": "F",
+            "ipmtemperature": "76.3"
+         }
+      },
+      "system": {
+         "oat": 37
+      },
+      "idu": {
+         "opstat": "off",
+         "cfm": 519,
+         "inducerrpm": 0,
+         "blwrpm": 281,
+         "statpress": 0.01,
+         "coiltemp": 0,
+         "lat": 0
+      }
+   }
+}

@@ -9,6 +9,33 @@ from .const import VALUE_WRAPPER_METADATA_KEYS
 _LOGGER = getLogger(__name__)
 
 
+def unwrap_json_value(value: Any, field_name: str) -> Any:
+    """Return the scalar inside a Carrier value wrapper, or the value unchanged.
+
+    Carrier sometimes wraps a scalar in a single-key object, either
+    ``{"_": value}`` or one keyed by the field's own name. The field's own key is
+    also unwrapped when it only sits next to wrapper metadata (``_``, ``attr``,
+    ``attr_value``), as in
+    ``{"attr": "unit", "attr_value": "PSI", "dischargepressure": "154"}``. Any
+    other object is returned as is.
+
+    Args:
+        value: Raw JSON value of the field.
+        field_name: The field's own key, which a wrapper may repeat.
+
+    Returns:
+        The wrapped scalar, or ``value`` when it is not a recognized wrapper.
+    """
+    if isinstance(value, Mapping):
+        if len(value) == 1:
+            ((wrapper_key, wrapped_value),) = value.items()
+            if wrapper_key in ("_", field_name):
+                return wrapped_value
+        elif field_name in value and set(value) - {field_name} <= VALUE_WRAPPER_METADATA_KEYS:
+            return value[field_name]
+    return value
+
+
 def safely_get_json_value(
     json: Mapping[str, Any] | list[Any],
     key: str,
@@ -46,14 +73,7 @@ def safely_get_json_value(
                 except TypeError, KeyError, ValueError, IndexError:
                     value = None
 
-    if isinstance(value, Mapping):
-        field_name = key.rsplit(".", maxsplit=1)[-1]
-        if len(value) == 1:
-            ((wrapper_key, wrapped_value),) = value.items()
-            if wrapper_key in ("_", field_name):
-                value = wrapped_value
-        elif field_name in value and set(value) - {field_name} <= VALUE_WRAPPER_METADATA_KEYS:
-            value = value[field_name]
+    value = unwrap_json_value(value, key.rsplit(".", maxsplit=1)[-1])
 
     try:
         if value.lower() == "none":
