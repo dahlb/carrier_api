@@ -7,17 +7,17 @@
 | src/carrier\_api/\_\_init\_\_.py                  |       12 |        0 |        0 |        0 |    100% |           |
 | src/carrier\_api/api\_connection\_graphql.py      |      327 |       25 |       92 |       14 |     90% |139, 296-307, 314-315, 316-\>exit, 352, 419-420, 550-551, 982, 984, 1143, 1165, 1189, 1258, 1260, 1294, 1354, 1366 |
 | src/carrier\_api/api\_websocket.py                |      142 |        6 |       38 |        8 |     92% |95-\>97, 105, 150-\>152, 152-\>168, 159-\>153, 224, 254-255, 258, 265 |
-| src/carrier\_api/api\_websocket\_data\_updater.py |      129 |        3 |       54 |        2 |     97% |157, 272-273 |
+| src/carrier\_api/api\_websocket\_data\_updater.py |      138 |        3 |       60 |        2 |     97% |182, 299-300 |
 | src/carrier\_api/config.py                        |      159 |        5 |       34 |        3 |     96% |75, 279-\>276, 284-285, 334, 391-\>393, 468 |
 | src/carrier\_api/const.py                         |       33 |        0 |        0 |        0 |    100% |           |
 | src/carrier\_api/energy.py                        |      121 |        3 |       22 |        1 |     97% |118, 186, 350 |
 | src/carrier\_api/entry\_level.py                  |       46 |        2 |        0 |        0 |     96% |   77, 142 |
 | src/carrier\_api/errors.py                        |       14 |        0 |        0 |        0 |    100% |           |
 | src/carrier\_api/profile.py                       |       35 |        0 |        0 |        0 |    100% |           |
-| src/carrier\_api/status.py                        |      130 |        5 |       28 |        2 |     96% |104, 112, 229, 274-\>276, 276-\>278, 345, 353 |
+| src/carrier\_api/status.py                        |      139 |        5 |       28 |        2 |     96% |143, 151, 268, 313-\>315, 315-\>317, 384, 392 |
 | src/carrier\_api/system.py                        |       52 |        2 |        6 |        1 |     95% |  207, 240 |
-| src/carrier\_api/util.py                          |       36 |        0 |       16 |        0 |    100% |           |
-| **TOTAL**                                         | **1236** |   **51** |  **290** |   **31** | **94%** |           |
+| src/carrier\_api/util.py                          |       38 |        0 |       16 |        0 |    100% |           |
+| **TOTAL**                                         | **1256** |   **51** |  **296** |   **31** | **95%** |           |
 
 
 ## Setup coverage badge
