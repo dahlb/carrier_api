@@ -1,0 +1,31 @@
+{
+   "deviceId": "SERIALXXX",
+   "messageType": "InfinityStatus",
+   "odu": {
+      "oducoiltmp": 33,
+      "linevolt": 234,
+      "suctpress": 93,
+      "sucttemp": 30,
+      "dischargetmp": 175,
+      "exvpos": 25,
+      "aclinecurrent": {
+         "_": "6.9"
+      },
+      "dcbusvoltage": {
+         "_": "314.9"
+      },
+      "dischargepressure": {
+         "_": "352"
+      },
+      "dischargesuperheat": {
+         "_": "61.05"
+      },
+      "pfcmtemperature": {
+         "_": "49.6"
+      },
+      "outdoorfanrpm": {
+         "_": "390"
+      }
+   },
+   "timestamp": "2026-12-18T01:51:41.321Z"
+}

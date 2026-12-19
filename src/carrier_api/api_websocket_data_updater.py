@@ -11,6 +11,7 @@ from deepmerge import always_merger
 from .config import Config
 from .status import Status
 from .system import System
+from .util import unwrap_json_value
 
 _LOGGER = getLogger(__name__)
 
@@ -84,6 +85,30 @@ def unwrap_envelope(websocket_message_json: dict[str, Any]) -> dict[str, Any]:
     if envelope_device_id is not None and unwrapped.get("deviceId") is None:
         unwrapped["deviceId"] = envelope_device_id
     return unwrapped
+
+
+def unwrap_unit_values(status_values: dict[str, Any]) -> dict[str, Any]:
+    """Replace wrapped ``idu`` and ``odu`` readings with their scalar values.
+
+    The two message types that carry unit readings wrap the same field
+    differently: ``diagnostic-device-info`` sends
+    ``{"attr": "unit", "attr_value": "PSI", "dischargepressure": "265"}`` and
+    ``InfinityStatus`` sends ``{"_": "352"}``. Merged as objects, both forms
+    would end up side by side in one object and the older value could win.
+    Unwrapping first lets each message's value replace the previous one.
+
+    Args:
+        status_values: Status payload fragment, changed in place.
+
+    Returns:
+        The same fragment, with wrapped unit readings unwrapped.
+    """
+    for unit_key in ("idu", "odu"):
+        unit_values = status_values.get(unit_key)
+        if isinstance(unit_values, dict):
+            for field_name, field_value in unit_values.items():
+                unit_values[field_name] = unwrap_json_value(field_value, field_name)
+    return status_values
 
 
 def diagnostic_status_values(value: dict[str, Any]) -> dict[str, Any]:
@@ -165,7 +190,8 @@ class WebsocketDataUpdater:
         and rebuild the ``Status`` model. Config messages merge zone activity and
         program changes into the raw config payload before rebuilding ``Config``.
         ``diagnostic-device-info`` messages merge their system and unit readings
-        into the raw status payload.
+        into the raw status payload. Wrapped unit readings are unwrapped before
+        either merge, so a newer value always replaces an older one.
 
         Messages for a device that is not loaded, and zones that are not in the
         loaded payload, are logged at debug level and skipped. So are
@@ -224,6 +250,7 @@ class WebsocketDataUpdater:
                     stale_zone = find_zone(status_raw["zones"], zone["id"], "InfinityStatus")
                     if stale_zone is not None:
                         always_merger.merge(stale_zone, zone)
+                unwrap_unit_values(websocket_message_json)
                 merged_status = always_merger.merge(status_raw, websocket_message_json)
                 merged_status.update({"utcTime": datetime.now(UTC).isoformat()})
                 system.status = Status(merged_status)
@@ -267,7 +294,7 @@ class WebsocketDataUpdater:
                 if not isinstance(value, dict):
                     _LOGGER.debug("diagnostic-device-info carried no value object, skipping")
                     return
-                status_values = diagnostic_status_values(value)
+                status_values = unwrap_unit_values(diagnostic_status_values(value))
                 if not status_values:
                     _LOGGER.debug("diagnostic-device-info carried no known sections, skipping")
                     return

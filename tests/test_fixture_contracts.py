@@ -100,12 +100,14 @@ async def test_websocket_message_fixtures_match_update_handler_contract(
     await updater.message_handler(message)
 
     loaded_serials = {system.profile.serial for system in systems}
-    if payload.get("deviceId") not in loaded_serials:
+    # Like the handler, fall back to ``serial`` for diagnostic messages without a deviceId.
+    device_id = payload.get("deviceId", payload.get("serial"))
+    if device_id not in loaded_serials:
         # Messages without a device id, or for a device that is not loaded, are skipped.
         assert systems[0].status.as_dict() == original_status_payload
         assert systems[0].config.as_dict() == original_config_payload
         return
 
-    assert systems[0].as_dict()["profile"]["serial"] == payload["deviceId"]
+    assert systems[0].as_dict()["profile"]["serial"] == device_id
     assert systems[0].status.as_dict()["zones"]
     assert systems[0].config.as_dict()["zones"]

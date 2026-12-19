@@ -1002,6 +1002,15 @@ def test_unit_readings_are_absent_until_a_diagnostic_message_supplies_them(
         "suction_temperature",
         "suction_superheat",
         "line_voltage",
+        "line_current",
+        "discharge_pressure",
+        "discharge_superheat",
+        "outdoor_fan_rpm",
+        "expansion_valve_position",
+        "dc_bus_voltage",
+        "inverter_temperature",
+        "pfc_temperature",
+        "operating_mode",
     ):
         assert key not in outdoor_unit.as_dict()
 
@@ -1194,3 +1203,81 @@ def test_config_ventilation_handles_missing_fields_and_profiles(
     assert config.vacation_ventilation.heating_speed == "high"
     without_away = {key: value for key, value in raw_config.items() if key != "humidityAway"}
     assert Config(without_away).away_ventilation is None
+
+
+@pytest.mark.parametrize(
+    ("odu", "attribute", "expected"),
+    [
+        ({"aclinecurrent": "4.3"}, "line_current", 4.3),
+        (
+            {"aclinecurrent": {"attr": "unit", "attr_value": "A", "aclinecurrent": "4.3"}},
+            "line_current",
+            4.3,
+        ),
+        ({"aclinecurrent": {"_": "6.9"}}, "line_current", 6.9),
+        (
+            {
+                "dischargepressure": {
+                    "attr": "unit",
+                    "attr_value": "PSI",
+                    "dischargepressure": "265",
+                }
+            },
+            "discharge_pressure",
+            265.0,
+        ),
+        ({"dischargesuperheat": {"dischargesuperheat": "13.32"}}, "discharge_superheat", 13.32),
+        ({"outdoorfanrpm": {"_": "390"}}, "outdoor_fan_rpm", 390),
+        ({"exvpos": 23}, "expansion_valve_position", 23),
+        ({"dcbusvoltage": {"dcbusvoltage": "324.2"}}, "dc_bus_voltage", 324.2),
+        (
+            {"ipmtemperature": {"attr": "unit", "attr_value": "F", "ipmtemperature": "76.3"}},
+            "inverter_temperature",
+            76.3,
+        ),
+        ({"pfcmtemperature": {"_": "49.6"}}, "pfc_temperature", 49.6),
+        ({"opmode": "heating"}, "operating_mode", "heating"),
+    ],
+)
+def test_outdoor_unit_reads_inverter_and_discharge_readings(
+    odu: dict[str, Any], attribute: str, expected: Any
+) -> None:
+    """Read each outdoor unit reading in the shapes Carrier sends it.
+
+    Args:
+        odu: Raw ``odu`` fragment, plain or wrapped as Carrier sends it.
+        attribute: ``StatusUnit`` attribute under test.
+        expected: The parsed value.
+    """
+    assert getattr(StatusUnit(odu), attribute) == expected
+
+
+def test_outdoor_unit_as_dict_includes_inverter_and_discharge_readings() -> None:
+    """Serialize the inverter and discharge readings alongside the others."""
+    outdoor_unit = StatusUnit(
+        {
+            "opmode": "heating",
+            "comprpm": 2580,
+            "aclinecurrent": {"attr": "unit", "attr_value": "A", "aclinecurrent": "4.3"},
+            "dischargepressure": {"_": "265"},
+            "dischargesuperheat": {"dischargesuperheat": "13.32"},
+            "outdoorfanrpm": {"outdoorfanrpm": "310"},
+            "exvpos": 23,
+            "dcbusvoltage": {"dcbusvoltage": "324.2"},
+            "ipmtemperature": {"attr": "unit", "attr_value": "F", "ipmtemperature": "76.3"},
+            "pfcmtemperature": {"pfcmtemperature": "45.6"},
+        }
+    )
+
+    assert outdoor_unit.as_dict() == {
+        "compressor_rpm": 2580,
+        "line_current": 4.3,
+        "discharge_pressure": 265.0,
+        "discharge_superheat": 13.32,
+        "outdoor_fan_rpm": 310,
+        "expansion_valve_position": 23,
+        "dc_bus_voltage": 324.2,
+        "inverter_temperature": 76.3,
+        "pfc_temperature": 45.6,
+        "operating_mode": "heating",
+    }

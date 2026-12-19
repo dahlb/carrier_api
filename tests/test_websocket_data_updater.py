@@ -20,6 +20,7 @@ from carrier_api.api_websocket_data_updater import (
     diagnostic_status_values,
     find_by_id,
     unwrap_envelope,
+    unwrap_unit_values,
 )
 
 FIXTURE_ROOT = Path(__file__).parent
@@ -883,3 +884,137 @@ async def test_config_message_skips_unknown_zones(
 
     assert [zone.api_id for zone in carrier_system.config.zones] == zone_ids
     assert carrier_system.config.zones[0].hold_activity == ActivityTypes.MANUAL
+
+
+DIAGNOSTIC_ODU_READINGS = "messages/diagnostic_device_info_odu_readings.json"
+STATUS_ODU_READINGS = "messages/status_odu_readings.json"
+
+
+def _load_message(message_path: str) -> str:
+    """Read a stored websocket message fixture.
+
+    Args:
+        message_path: Fixture path relative to the tests folder.
+
+    Returns:
+        The raw websocket message text.
+    """
+    return (FIXTURE_ROOT / message_path).read_text()
+
+
+@pytest.mark.asyncio
+async def test_diagnostic_message_with_attribute_tagged_odu_readings(
+    data_updater: WebsocketDataUpdater,
+    carrier_system: System,
+) -> None:
+    """Read the outdoor unit readings Carrier wraps with ``attr`` / ``attr_value``.
+
+    Args:
+        data_updater: Websocket updater under test.
+        carrier_system: Prepared system model that receives the update.
+    """
+    await data_updater.message_handler(_load_message(DIAGNOSTIC_ODU_READINGS))
+
+    outdoor_unit = carrier_system.status.outdoor_unit
+    assert outdoor_unit is not None
+    assert outdoor_unit.line_current == 4.3
+    assert outdoor_unit.discharge_pressure == 265.0
+    assert outdoor_unit.discharge_superheat == 13.32
+    assert outdoor_unit.outdoor_fan_rpm == 310
+    assert outdoor_unit.expansion_valve_position == 23
+    assert outdoor_unit.dc_bus_voltage == 324.2
+    assert outdoor_unit.inverter_temperature == 76.3
+    assert outdoor_unit.pfc_temperature == 45.6
+    assert outdoor_unit.compressor_rpm == 2580
+    assert carrier_system.status.raw["odu"]["dischargepressure"] == "265"
+
+
+@pytest.mark.asyncio
+async def test_status_message_with_underscore_wrapped_odu_readings(
+    data_updater: WebsocketDataUpdater,
+    carrier_system: System,
+) -> None:
+    """Read the outdoor unit readings ``InfinityStatus`` wraps as ``{"_": value}``.
+
+    Args:
+        data_updater: Websocket updater under test.
+        carrier_system: Prepared system model that receives the update.
+    """
+    await data_updater.message_handler(_load_message(STATUS_ODU_READINGS))
+
+    outdoor_unit = carrier_system.status.outdoor_unit
+    assert outdoor_unit is not None
+    assert outdoor_unit.line_current == 6.9
+    assert outdoor_unit.discharge_pressure == 352.0
+    assert outdoor_unit.discharge_superheat == 61.05
+    assert outdoor_unit.outdoor_fan_rpm == 390
+    assert outdoor_unit.expansion_valve_position == 25
+    assert outdoor_unit.dc_bus_voltage == 314.9
+    assert outdoor_unit.pfc_temperature == 49.6
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("first", "second", "expected_pressure", "expected_current"),
+    [
+        (DIAGNOSTIC_ODU_READINGS, STATUS_ODU_READINGS, 352.0, 6.9),
+        (STATUS_ODU_READINGS, DIAGNOSTIC_ODU_READINGS, 265.0, 4.3),
+    ],
+)
+async def test_latest_odu_reading_wins_across_message_types(
+    data_updater: WebsocketDataUpdater,
+    carrier_system: System,
+    first: str,
+    second: str,
+    expected_pressure: float,
+    expected_current: float,
+) -> None:
+    """Keep the newest reading when the two message types wrap it differently.
+
+    Merging the wrapper objects as they arrive would leave both forms in one
+    object, and the older value of the field's own key would win.
+
+    Args:
+        data_updater: Websocket updater under test.
+        carrier_system: Prepared system model that receives the updates.
+        first: Message fixture applied first.
+        second: Message fixture applied second.
+        expected_pressure: Discharge pressure from the second message.
+        expected_current: Line current from the second message.
+    """
+    await data_updater.message_handler(_load_message(first))
+    await data_updater.message_handler(_load_message(second))
+
+    outdoor_unit = carrier_system.status.outdoor_unit
+    assert outdoor_unit is not None
+    assert outdoor_unit.discharge_pressure == expected_pressure
+    assert outdoor_unit.line_current == expected_current
+
+
+def test_unwrap_unit_values_only_unwraps_wrapped_unit_readings() -> None:
+    """Unwrap ``idu`` and ``odu`` readings and leave everything else alone."""
+    status_values = {
+        "oat": 37,
+        "odu": {
+            "aclinecurrent": {"attr": "unit", "attr_value": "A", "aclinecurrent": "4.3"},
+            "dcbusvoltage": {"_": "314.9"},
+            "outdoorfanrpm": {"outdoorfanrpm": "310"},
+            "limits": {"min": 400, "max": 600},
+            "comprpm": 2580,
+        },
+        "idu": {"blwrpm": {"_": "450"}},
+        "zones": [{"id": "1", "rt": {"_": "70"}}],
+    }
+
+    assert unwrap_unit_values(status_values) == {
+        "oat": 37,
+        "odu": {
+            "aclinecurrent": "4.3",
+            "dcbusvoltage": "314.9",
+            "outdoorfanrpm": "310",
+            "limits": {"min": 400, "max": 600},
+            "comprpm": 2580,
+        },
+        "idu": {"blwrpm": "450"},
+        "zones": [{"id": "1", "rt": {"_": "70"}}],
+    }
