@@ -14,10 +14,10 @@
 | src/carrier\_api/entry\_level.py                  |       46 |        2 |        0 |        0 |     96% |   77, 142 |
 | src/carrier\_api/errors.py                        |       14 |        0 |        0 |        0 |    100% |           |
 | src/carrier\_api/profile.py                       |       35 |        0 |        0 |        0 |    100% |           |
-| src/carrier\_api/status.py                        |      139 |        5 |       28 |        2 |     96% |143, 151, 268, 313-\>315, 315-\>317, 384, 392 |
+| src/carrier\_api/status.py                        |      155 |        5 |       36 |        2 |     96% |190, 198, 315, 360-\>362, 362-\>364, 431, 439 |
 | src/carrier\_api/system.py                        |       52 |        2 |        6 |        1 |     95% |  207, 240 |
 | src/carrier\_api/util.py                          |       38 |        0 |       16 |        0 |    100% |           |
-| **TOTAL**                                         | **1256** |   **51** |  **296** |   **31** | **95%** |           |
+| **TOTAL**                                         | **1272** |   **51** |  **304** |   **31** | **95%** |           |
 
 
 ## Setup coverage badge
