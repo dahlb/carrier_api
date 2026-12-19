@@ -656,8 +656,17 @@ class ApiConnectionGraphql:
                   odu {
                     type
                     opstat
+                    opmode
                     iducfm
                     lockactive
+                    oducoiltmp
+                    linevolt
+                    comprpm
+                    suctpress
+                    sucttemp
+                    suctsupheat
+                    dischargetmp
+                    exvpos
                   }
                   filtrlvl
                   idu {
@@ -684,6 +693,7 @@ class ApiConnectionGraphql:
                     enabled
                     currentActivity
                     zoneconditioning
+                    damperposition
                   }
                 }
                 config {

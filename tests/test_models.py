@@ -1034,6 +1034,55 @@ def test_unit_readings_are_cast_from_carrier_string_values(
     assert outdoor_unit.line_voltage == 246
 
 
+def test_status_reads_unit_readings_and_damper_position_from_graphql_strings(
+    system_response: dict[str, Any],
+) -> None:
+    """Parse the readings ``getInfinitySystems`` returns, all as strings.
+
+    The GraphQL schema types every unit and zone reading as ``String``; the
+    values are from a live response.
+
+    Args:
+        system_response: Parsed systems fixture.
+    """
+    raw_status = system_response["infinitySystems"][0]["status"]
+    status = Status(
+        {
+            **raw_status,
+            "odu": {
+                **raw_status["odu"],
+                "opmode": "heating",
+                "oducoiltmp": "35",
+                "linevolt": "238",
+                "comprpm": "2400",
+                "suctpress": "100",
+                "sucttemp": "34",
+                "suctsupheat": "0",
+                "dischargetmp": "102",
+                "exvpos": "25",
+            },
+            "zones": [
+                {**raw_status["zones"][0], "damperposition": "15"},
+                # A second, enabled zone with its damper closed (0 must not read as missing).
+                {**raw_status["zones"][1], "enabled": "on", "damperposition": "0"},
+            ],
+        }
+    )
+
+    outdoor_unit = status.outdoor_unit
+    assert outdoor_unit is not None
+    assert outdoor_unit.operating_mode == "heating"
+    assert outdoor_unit.outdoor_coil_temperature == 35.0
+    assert outdoor_unit.line_voltage == 238
+    assert outdoor_unit.compressor_rpm == 2400
+    assert outdoor_unit.suction_pressure == 100.0
+    assert outdoor_unit.suction_temperature == 34.0
+    assert outdoor_unit.suction_superheat == 0.0
+    assert outdoor_unit.discharge_temperature == 102.0
+    assert outdoor_unit.expansion_valve_position == 25
+    assert [zone.damper_position for zone in status.zones] == [15, 0]
+
+
 @pytest.mark.parametrize(
     ("comprpm", "expected"),
     [
