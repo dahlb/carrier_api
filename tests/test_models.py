@@ -1281,3 +1281,45 @@ def test_outdoor_unit_as_dict_includes_inverter_and_discharge_readings() -> None
         "pfc_temperature": 45.6,
         "operating_mode": "heating",
     }
+
+
+@pytest.mark.parametrize(
+    ("idu", "gas_valve_open", "inducer_rpm", "burner_firing"),
+    [
+        ({"gasvalve": True, "inducerrpm": 2460}, True, 2460, True),
+        ({"gasvalve": False, "inducerrpm": 2305}, False, 2305, False),
+        ({"gasvalve": "on"}, True, None, True),
+        ({"gasvalve": "off"}, False, None, False),
+        ({"inducerrpm": 2720}, None, 2720, True),
+        ({"inducerrpm": 0}, None, 0, False),
+        ({"opstat": "off"}, None, None, None),
+    ],
+)
+def test_indoor_unit_reads_burner_readings(
+    idu: dict[str, Any],
+    gas_valve_open: bool | None,
+    inducer_rpm: int | None,
+    burner_firing: bool | None,
+) -> None:
+    """Tell a firing furnace from its gas valve, else from its inducer.
+
+    Args:
+        idu: Raw ``idu`` fragment as Carrier sends it.
+        gas_valve_open: Expected gas valve state.
+        inducer_rpm: Expected inducer speed.
+        burner_firing: Expected burner state.
+    """
+    indoor_unit = StatusUnit(idu)
+
+    assert indoor_unit.gas_valve_open is gas_valve_open
+    assert indoor_unit.inducer_rpm == inducer_rpm
+    assert indoor_unit.burner_firing is burner_firing
+
+
+def test_indoor_unit_as_dict_includes_burner_readings() -> None:
+    """Serialize the gas valve and inducer readings when Carrier sends them."""
+    assert StatusUnit({"opstat": "off", "gasvalve": True, "inducerrpm": 2460}).as_dict() == {
+        "operational_status": "off",
+        "inducer_rpm": 2460,
+        "gas_valve_open": True,
+    }
