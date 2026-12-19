@@ -1018,3 +1018,37 @@ def test_unwrap_unit_values_only_unwraps_wrapped_unit_readings() -> None:
         "idu": {"blwrpm": "450"},
         "zones": [{"id": "1", "rt": {"_": "70"}}],
     }
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("message_path", "gas_valve_open", "inducer_rpm"),
+    [
+        ("messages/diagnostic_device_info_burner_gas_valve.json", True, 2460),
+        ("messages/diagnostic_device_info_burner_inducer_only.json", None, 2720),
+    ],
+)
+async def test_diagnostic_message_reports_a_firing_burner_while_opstat_is_off(
+    data_updater: WebsocketDataUpdater,
+    carrier_system: System,
+    message_path: str,
+    gas_valve_open: bool | None,
+    inducer_rpm: int,
+) -> None:
+    """Read the burner readings a modulating furnace sends while ``opstat`` is ``off``.
+
+    Args:
+        data_updater: Websocket updater under test.
+        carrier_system: Prepared system model that receives the update.
+        message_path: Fixture holding the diagnostic message.
+        gas_valve_open: Expected gas valve state.
+        inducer_rpm: Expected inducer speed.
+    """
+    await data_updater.message_handler(_load_message(message_path))
+
+    indoor_unit = carrier_system.status.indoor_unit
+    assert indoor_unit is not None
+    assert carrier_system.status.indoor_unit_operational_status == "off"
+    assert indoor_unit.gas_valve_open is gas_valve_open
+    assert indoor_unit.inducer_rpm == inducer_rpm
+    assert indoor_unit.burner_firing is True
