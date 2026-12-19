@@ -16,8 +16,10 @@ def unwrap_json_value(value: Any, field_name: str) -> Any:
     ``{"_": value}`` or one keyed by the field's own name. The field's own key is
     also unwrapped when it only sits next to wrapper metadata (``_``, ``attr``,
     ``attr_value``), as in
-    ``{"attr": "unit", "attr_value": "PSI", "dischargepressure": "154"}``. Any
-    other object is returned as is.
+    ``{"attr": "unit", "attr_value": "PSI", "dischargepressure": "154"}``. When
+    the field's own key is absent, ``_`` is unwrapped the same way, as in
+    ``{"_": "390", "attr": "unit", "attr_value": "RPM"}``. Any other object is
+    returned as is.
 
     Args:
         value: Raw JSON value of the field.
@@ -33,6 +35,8 @@ def unwrap_json_value(value: Any, field_name: str) -> Any:
                 return wrapped_value
         elif field_name in value and set(value) - {field_name} <= VALUE_WRAPPER_METADATA_KEYS:
             return value[field_name]
+        elif "_" in value and set(value) <= VALUE_WRAPPER_METADATA_KEYS:
+            return value["_"]
     return value
 
 
@@ -50,7 +54,9 @@ def safely_get_json_value(
     by the field's own name, so those are unwrapped to the inner value. The
     field's own key is also unwrapped when it only sits next to wrapper
     metadata (``_``, ``attr``, ``attr_value``), as in
-    ``{"attr": "unit", "attr_value": "PSI", "dischargepressure": "154"}``. String
+    ``{"attr": "unit", "attr_value": "PSI", "dischargepressure": "154"}``, and
+    ``_`` is unwrapped next to that metadata when the field's own key is absent,
+    as in ``{"_": "390", "attr": "unit", "attr_value": "RPM"}``. String
     values of ``"none"`` are normalized to ``None`` before optional casting.
 
     Args:
@@ -85,6 +91,11 @@ def safely_get_json_value(
         try:
             value = callable_to_cast(value)
         except TypeError, ValueError:
-            _LOGGER.exception("Unable to cast JSON value")
+            _LOGGER.exception(
+                "Unable to cast JSON value for %s with %s: %r",
+                key,
+                getattr(callable_to_cast, "__name__", callable_to_cast),
+                value,
+            )
             value = None
     return value

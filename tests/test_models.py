@@ -2,6 +2,7 @@
 
 from copy import deepcopy
 from datetime import UTC, datetime, timedelta
+import logging
 from typing import Any
 
 import pytest
@@ -842,6 +843,13 @@ def test_safely_get_json_value_unwraps_single_value_objects() -> None:
             41.0,
         ),
         (
+            {"outdoorfanrpm": {"_": "390", "attr": "unit", "attr_value": "RPM"}},
+            "outdoorfanrpm",
+            int,
+            390,
+        ),
+        ({"inducerrpm": {"_": "2720", "attr": "unit"}}, "inducerrpm", int, 2720),
+        (
             {"exvposvi": {"attr": "unit", "attr_value": "%", "exvposvi": "N/A"}},
             "exvposvi",
             None,
@@ -910,6 +918,46 @@ def test_status_reads_wrapped_unit_values() -> None:
     assert status.airflow_cfm == 400
     assert status.outdoor_unit is not None
     assert status.outdoor_unit.line_voltage == 249
+
+
+def test_status_reads_underscore_values_tagged_with_units() -> None:
+    """Unwrap ``_`` values that sit next to unit tags instead of logging cast errors."""
+    status = Status(
+        {
+            "cfgem": "F",
+            "utcTime": "2026-12-18T01:51:41.321Z",
+            "zones": [],
+            "idu": {"inducerrpm": {"_": "2720", "attr": "unit", "attr_value": "RPM"}},
+            "odu": {
+                "outdoorfanrpm": {"_": "390", "attr": "unit", "attr_value": "RPM"},
+                "exvpos": {"_": "25", "attr": "unit", "attr_value": "%"},
+            },
+        }
+    )
+
+    assert status.indoor_unit is not None
+    assert status.indoor_unit.inducer_rpm == 2720
+    assert status.outdoor_unit is not None
+    assert status.outdoor_unit.outdoor_fan_rpm == 390
+    assert status.outdoor_unit.expansion_valve_position == 25
+
+
+def test_safely_get_json_value_logs_key_when_cast_fails(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """Name the field, cast and value when a value cannot be cast.
+
+    Args:
+        caplog: Pytest log capture fixture.
+    """
+    payload = {"odu": {"exvpos": {"min": 0, "max": 100}}}
+
+    with caplog.at_level(logging.ERROR, logger="carrier_api.util"):
+        assert safely_get_json_value(payload, "odu.exvpos", int) is None
+
+    assert "Unable to cast JSON value for odu.exvpos with int: {'min': 0, 'max': 100}" in (
+        caplog.text
+    )
 
 
 def test_activity_and_fan_string_representations() -> None:
