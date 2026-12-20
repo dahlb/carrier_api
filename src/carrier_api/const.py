@@ -2,7 +2,7 @@
 
 from enum import Enum
 
-VERSION: str = "3.16.0"
+VERSION: str = "3.16.1"
 
 
 class SystemModes(Enum):
