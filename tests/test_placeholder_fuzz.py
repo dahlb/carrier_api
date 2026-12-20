@@ -3,7 +3,7 @@
 Carrier sends placeholders such as ``{}``, a unit-only object or ``"N/A"`` for a
 reading it does not have (dahlb/ha_carrier#533), and ``null`` for settings it
 leaves empty (dahlb/carrier_api#182). This test puts each placeholder, in turn,
-into every field (values, objects and lists) of the stored systems fixture and requires each model to build,
+into every field (values, objects and lists, in every list element that has it) of the stored systems fixture and requires each model to build,
 serialize and log nothing at ERROR. Field paths and placeholders that do not cope
 yet are listed in ``KNOWN_FAILURES`` and run as strict expected failures, so a
 new field that breaks fails the suite, and so does fixing a listed one (remove it
@@ -75,6 +75,14 @@ KNOWN_FAILURES: dict[str, frozenset[str]] = {
         {"N/A", "attr-only", "empty str", "null", "unit-only $", "unknown str", "{}"}
     ),
     "config.zones.[].program.day": frozenset(
+        {"N/A", "attr-only", "empty str", "null", "unit-only $", "unknown str", "{}"}
+    ),
+    "config.zones.[].program.day.[]": frozenset(
+        {"N/A", "attr-only", "empty str", "null", "unit-only $", "unknown str", "{}"}
+    ),
+    "config.zones.[].program.day.[].period": frozenset({"null"}),
+    "config.zones.[].program.day.[].period.[].activity": frozenset({"unknown str"}),
+    "config.zones.[].program.day.[].period.[].time": frozenset(
         {"N/A", "attr-only", "empty str", "null", "unit-only $", "unknown str", "{}"}
     ),
     "status.cfgem": frozenset(
@@ -166,19 +174,29 @@ def _generic(section: str, path: tuple[str | int, ...]) -> str:
     return ".".join([section, *("[]" if isinstance(part, int) else str(part) for part in path)])
 
 
+def _paths_by_field(section: str) -> dict[str, list[tuple[str | int, ...]]]:
+    """Group a section's value paths by field name (list indexes collapsed).
+
+    Args:
+        section: Fixture section.
+
+    Returns:
+        Field name -> every concrete path with that name, in fixture order.
+    """
+    paths: dict[str, list[tuple[str | int, ...]]] = {}
+    for path in _field_paths(FIXTURE[section]):
+        paths.setdefault(_generic(section, path), []).append(path)
+    return paths
+
+
 def _cases() -> Iterator[Any]:
-    """Yield one test case per distinct field path and placeholder.
+    """Yield one test case per distinct field name and placeholder.
 
     Yields:
         ``pytest.param`` objects, marked as strict expected failures when known.
     """
-    seen: set[str] = set()
     for section in MODELS:
-        for path in _field_paths(FIXTURE[section]):
-            name = _generic(section, path)
-            if name in seen:
-                continue
-            seen.add(name)
+        for name in _paths_by_field(section):
             for placeholder in PLACEHOLDERS:
                 marks = (
                     [pytest.mark.xfail(strict=True, reason="known: see KNOWN_FAILURES")]
@@ -186,30 +204,40 @@ def _cases() -> Iterator[Any]:
                     else []
                 )
                 yield pytest.param(
-                    section, path, placeholder, id=f"{name}={placeholder}", marks=marks
+                    section, name, placeholder, id=f"{name}={placeholder}", marks=marks
                 )
 
 
-@pytest.mark.parametrize(("section", "path", "placeholder"), list(_cases()))
+@pytest.mark.parametrize(("section", "name", "placeholder"), list(_cases()))
 def test_models_survive_carrier_placeholders(
     caplog: pytest.LogCaptureFixture,
     section: str,
-    path: tuple[str | int, ...],
+    name: str,
     placeholder: str,
 ) -> None:
     """Build and serialize a model with one field replaced by a placeholder.
 
+    The placeholder replaces the field in every list element that has it (every
+    zone, activity, schedule day, ...), so the result does not depend on which
+    element the models read, such as today's schedule day.
+
     Args:
         caplog: Log capture fixture.
         section: Fixture section (status, config or profile).
-        path: Path of the replaced field inside the section.
+        name: Field name with list indexes collapsed, e.g. ``status.zones.[].rt``.
         placeholder: Name of the placeholder put in its place.
     """
     raw = deepcopy(FIXTURE[section])
-    target = raw
-    for part in path[:-1]:
-        target = target[part]
-    target[path[-1]] = deepcopy(PLACEHOLDERS[placeholder])
+    # Deepest paths first; once an outer element has been replaced, the paths
+    # below it no longer exist and are skipped.
+    for path in sorted(_paths_by_field(section)[name], key=len, reverse=True):
+        target: Any = raw
+        try:
+            for part in path[:-1]:
+                target = target[part]
+        except KeyError, IndexError, TypeError:
+            continue
+        target[path[-1]] = deepcopy(PLACEHOLDERS[placeholder])
 
     with caplog.at_level(logging.ERROR, logger="carrier_api"):
         MODELS[section](raw).as_dict()
