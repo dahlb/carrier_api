@@ -216,7 +216,7 @@ class ConfigZone:
         """
         now = datetime.now(UTC).astimezone()
         sunday_0_index_today = int(now.date().strftime("%w"))
-        return self._day_active_periods((sunday_0_index_today + 8) % 7)
+        return self._day_active_periods((sunday_0_index_today + 6) % 7)
 
     def today_active_periods(self) -> list[dict[str, Any]]:
         """Return enabled schedule periods for today.
