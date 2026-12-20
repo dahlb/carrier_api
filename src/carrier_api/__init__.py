@@ -4,7 +4,14 @@ from .api_connection_graphql import ApiConnectionGraphql
 from .api_websocket import ApiWebsocket
 from .api_websocket_data_updater import WebsocketDataUpdater
 from .config import Config, ConfigVentilation, ConfigZone, ConfigZoneActivity
-from .const import ActivityTypes, FanModes, HeatSourceTypes, SystemModes, TemperatureUnits
+from .const import (
+    ActivityTypes,
+    FanModes,
+    HeatSourceTypes,
+    SystemModes,
+    TemperatureUnits,
+    VentilationSpeeds,
+)
 from .energy import (
     ENERGY_USAGE_METRIC_LABELS,
     Energy,
@@ -61,5 +68,6 @@ __all__ = [
     "System",
     "SystemModes",
     "TemperatureUnits",
+    "VentilationSpeeds",
     "WebsocketDataUpdater",
 ]

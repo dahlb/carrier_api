@@ -50,6 +50,13 @@ class HeatSourceTypes(Enum):
     SYSTEM = "system"
 
 
+class VentilationSpeeds(Enum):
+    """Ventilator (ERV/HRV) speeds for a humidity profile's heating or cooling setting."""
+
+    LOW = "low"
+    HIGH = "high"
+
+
 # Seconds between websocket keepalive frames.
 WEBSOCKET_HEARTBEAT_INTERVAL_SECONDS: float = 55
 # Delay before the first websocket reconnect attempt; doubles after each

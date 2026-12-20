@@ -19,17 +19,23 @@ from graphql import (
     print_ast,
     validate,
 )
+from graphql.execution.values import get_variable_values
 import pytest
 
 import carrier_api
 from carrier_api import errors
-from carrier_api.api_connection_graphql import GRAPHQL_NO_AUTH_URL, ApiConnectionGraphql
+from carrier_api.api_connection_graphql import (
+    GRAPHQL_NO_AUTH_URL,
+    UPDATE_INFINITY_CONFIG_MUTATION,
+    ApiConnectionGraphql,
+)
 from carrier_api.const import (
     TOKEN_REFRESH_MARGIN_SECONDS,
     ActivityTypes,
     FanModes,
     HeatSourceTypes,
     SystemModes,
+    VentilationSpeeds,
 )
 from carrier_api.system import System
 
@@ -2160,3 +2166,97 @@ async def test_systems_query_requests_unit_readings_and_damper_position(
     assert "staticPressure" not in _selected_fields(
         operation.selection_set, ("infinitySystems", "config")
     )
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("speeds", "expected"),
+    [
+        ({"heating_speed": VentilationSpeeds.LOW}, {"ventspdhtg": "low"}),
+        ({"cooling_speed": VentilationSpeeds.HIGH}, {"ventspdclg": "high"}),
+        (
+            {"heating_speed": VentilationSpeeds.HIGH, "cooling_speed": VentilationSpeeds.LOW},
+            {"ventspdhtg": "high", "ventspdclg": "low"},
+        ),
+    ],
+)
+async def test_set_ventilation_sends_only_the_given_speeds(
+    connection: SpyConnection, speeds: dict[str, VentilationSpeeds], expected: dict[str, str]
+) -> None:
+    """Send only the given Home-profile speeds, so the other speed and humidifier stay as they are.
+
+    Args:
+        connection: Spy connection under test.
+        speeds: Keyword arguments passed to ``set_ventilation``.
+        expected: The ``humidityHome`` fields the request should carry.
+    """
+    result = await connection.set_ventilation("SERIAL", **speeds)
+
+    expected_variables = {"input": {"serial": "SERIAL", "humidityHome": expected}}
+    assert result == {"ok": True, "variables": expected_variables}
+    assert connection.config_updates == [expected_variables]
+
+
+@pytest.mark.asyncio
+async def test_set_ventilation_speeds_are_keyword_only(connection: SpyConnection) -> None:
+    """Refuse positional speeds, which would make heating and cooling easy to swap.
+
+    Args:
+        connection: Spy connection under test.
+    """
+    set_ventilation: Any = connection.set_ventilation
+
+    with pytest.raises(TypeError):
+        await set_ventilation("SERIAL", VentilationSpeeds.HIGH)
+
+    assert connection.config_updates == []
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("speeds", "error"),
+    [
+        ({}, ValueError),
+        ({"heating_speed": "low"}, TypeError),
+        ({"cooling_speed": HeatSourceTypes.SYSTEM}, TypeError),
+        ({"heating_speed": VentilationSpeeds.LOW, "cooling_speed": "medium"}, TypeError),
+    ],
+)
+async def test_set_ventilation_rejects_missing_or_invalid_speeds(
+    connection: SpyConnection, speeds: dict[str, Any], error: type[Exception]
+) -> None:
+    """Send nothing when no speed is given or a speed isn't a ``VentilationSpeeds`` member.
+
+    Args:
+        connection: Spy connection under test.
+        speeds: Keyword arguments passed to ``set_ventilation``.
+        error: Exception expected: ``ValueError`` without a speed, ``TypeError``
+            for a value that isn't a ``VentilationSpeeds`` member.
+    """
+    with pytest.raises(error):
+        await connection.set_ventilation("SERIAL", **speeds)
+
+    assert connection.config_updates == []
+
+
+@pytest.mark.asyncio
+async def test_set_ventilation_variables_match_the_captured_schema(
+    connection: SpyConnection, carrier_schema: GraphQLSchema
+) -> None:
+    """Send variables the captured schema accepts for the ``updateInfinityConfig`` mutation.
+
+    Args:
+        connection: Spy connection under test.
+        carrier_schema: Captured Carrier GraphQL schema.
+    """
+    await connection.set_ventilation(
+        "SERIAL", heating_speed=VentilationSpeeds.HIGH, cooling_speed=VentilationSpeeds.LOW
+    )
+    operation = UPDATE_INFINITY_CONFIG_MUTATION.document.definitions[0]
+    assert isinstance(operation, OperationDefinitionNode)
+
+    result = get_variable_values(
+        carrier_schema, operation.variable_definitions or (), connection.config_updates[-1]
+    )
+
+    assert not isinstance(result, list), [error.message for error in result]

@@ -392,6 +392,12 @@ def test_status_and_config_without_a_zone_list_have_no_zones(
     ]
 
 
+def test_ventilation_speeds_is_exported_from_package() -> None:
+    """Expose ``VentilationSpeeds`` for ``set_ventilation`` callers."""
+    assert carrier_api.VentilationSpeeds.LOW.value == "low"
+    assert carrier_api.VentilationSpeeds.HIGH.value == "high"
+
+
 def test_heat_source_types_is_exported_from_package() -> None:
     """Expose ``HeatSourceTypes`` for ``set_heat_source`` callers."""
     assert carrier_api.HeatSourceTypes is HeatSourceTypes
