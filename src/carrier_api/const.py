@@ -63,6 +63,11 @@ WEBSOCKET_STABLE_CONNECTION_SECONDS: float = 60
 TOKEN_REFRESH_MARGIN_SECONDS: float = 60
 
 # Keys Carrier adds next to a field's own key when it wraps a scalar, e.g.
-# ``{"attr": "unit", "attr_value": "PSI", "dischargepressure": "154"}`` or
-# ``{"_": "335.2", "dcbusvoltage": "335.2"}``.
-VALUE_WRAPPER_METADATA_KEYS: frozenset[str] = frozenset({"_", "attr", "attr_value"})
+# ``{"attr": "unit", "attr_value": "PSI", "dischargepressure": "154"}``,
+# ``{"_": "335.2", "dcbusvoltage": "335.2"}`` or
+# ``{"_": "390", "$": {"unit": "RPM"}}`` (``$`` holds the unit as an attribute).
+VALUE_WRAPPER_METADATA_KEYS: frozenset[str] = frozenset({"_", "attr", "attr_value", "$"})
+# Wrapper keys that only describe a value (its unit), never hold one.
+VALUE_WRAPPER_TAG_KEYS: frozenset[str] = VALUE_WRAPPER_METADATA_KEYS - {"_"}
+# Text Carrier sends in place of a numeric reading it does not have.
+NO_VALUE_TEXTS: frozenset[str] = frozenset({"n/a"})

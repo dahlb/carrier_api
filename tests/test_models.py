@@ -942,6 +942,80 @@ def test_status_reads_underscore_values_tagged_with_units() -> None:
     assert status.outdoor_unit.expansion_valve_position == 25
 
 
+@pytest.mark.parametrize(
+    "no_value",
+    [
+        # dahlb/ha_carrier#533: Carrier sends these when it has no reading.
+        {},
+        {"$": {"unit": "RPM"}},
+        {"attr": "unit", "attr_value": "RPM"},
+        "N/A",
+        "n/a",
+    ],
+)
+def test_safely_get_json_value_reads_no_value_placeholders_as_none_without_logging(
+    caplog: pytest.LogCaptureFixture, no_value: Any
+) -> None:
+    """Resolve Carrier's no-value placeholders to None instead of logging cast errors.
+
+    Args:
+        caplog: Pytest log capture fixture.
+        no_value: A placeholder Carrier sends for a reading it does not have.
+    """
+    payload = {"odu": {"outdoorfanrpm": no_value}}
+
+    with caplog.at_level(logging.DEBUG, logger="carrier_api.util"):
+        assert safely_get_json_value(payload, "odu.outdoorfanrpm", int) is None
+
+    assert "Unable to cast" not in caplog.text
+
+
+@pytest.mark.parametrize(
+    ("wrapped", "expected"),
+    [
+        ({"_": "390", "$": {"unit": "RPM"}}, 390),
+        ({"outdoorfanrpm": "390", "$": {"unit": "RPM"}}, 390),
+    ],
+)
+def test_safely_get_json_value_unwraps_values_with_a_dollar_unit_tag(
+    wrapped: dict[str, Any], expected: int
+) -> None:
+    """Unwrap a value whose unit sits under ``$``.
+
+    Args:
+        wrapped: The wrapped reading.
+        expected: The unwrapped, cast value.
+    """
+    assert safely_get_json_value({"outdoorfanrpm": wrapped}, "outdoorfanrpm", int) == expected
+
+
+def test_safely_get_json_value_keeps_objects_when_no_cast_is_requested() -> None:
+    """Return empty and tag-only objects unchanged when the caller reads an object."""
+    payload = {"empty": {}, "tagged": {"$": {"unit": "RPM"}}}
+
+    assert safely_get_json_value(payload, "empty") == {}
+    assert safely_get_json_value(payload, "tagged") == {"$": {"unit": "RPM"}}
+
+
+def test_outdoor_unit_reading_becomes_unavailable_when_carrier_sends_no_value(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """Report no fan speed, quietly, when Carrier sends an empty or unit-only reading.
+
+    Args:
+        caplog: Pytest log capture fixture.
+    """
+    with caplog.at_level(logging.ERROR, logger="carrier_api.util"):
+        empty = StatusUnit({"outdoorfanrpm": {}, "dischargesuperheat": {}, "dcbusvoltage": {}})
+        unit_only = StatusUnit({"outdoorfanrpm": {"$": {"unit": "RPM"}}})
+
+    assert empty.outdoor_fan_rpm is None
+    assert empty.discharge_superheat is None
+    assert empty.dc_bus_voltage is None
+    assert unit_only.outdoor_fan_rpm is None
+    assert caplog.text == ""
+
+
 def test_safely_get_json_value_logs_key_when_cast_fails(
     caplog: pytest.LogCaptureFixture,
 ) -> None:
