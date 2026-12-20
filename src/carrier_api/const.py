@@ -69,5 +69,6 @@ TOKEN_REFRESH_MARGIN_SECONDS: float = 60
 VALUE_WRAPPER_METADATA_KEYS: frozenset[str] = frozenset({"_", "attr", "attr_value", "$"})
 # Wrapper keys that only describe a value (its unit), never hold one.
 VALUE_WRAPPER_TAG_KEYS: frozenset[str] = VALUE_WRAPPER_METADATA_KEYS - {"_"}
-# Text Carrier sends in place of a numeric reading it does not have.
-NO_VALUE_TEXTS: frozenset[str] = frozenset({"n/a"})
+# Text Carrier sends in place of a numeric reading it does not have ("" too, as
+# GraphQL can return an empty string for a field a unit does not report).
+NO_VALUE_TEXTS: frozenset[str] = frozenset({"", "n/a"})

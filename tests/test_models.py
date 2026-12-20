@@ -951,6 +951,9 @@ def test_status_reads_underscore_values_tagged_with_units() -> None:
         {"attr": "unit", "attr_value": "RPM"},
         "N/A",
         "n/a",
+        # A unit that does not report a field can get an empty string from GraphQL.
+        "",
+        "  ",
     ],
 )
 def test_safely_get_json_value_reads_no_value_placeholders_as_none_without_logging(
@@ -1013,6 +1016,27 @@ def test_outdoor_unit_reading_becomes_unavailable_when_carrier_sends_no_value(
     assert empty.discharge_superheat is None
     assert empty.dc_bus_voltage is None
     assert unit_only.outdoor_fan_rpm is None
+    assert caplog.text == ""
+
+
+def test_blank_graphql_readings_are_no_value_without_logging(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """Read blank strings from the GraphQL status as no reading, quietly.
+
+    GraphQL returns these readings as strings; a unit that does not report one
+    can return ``""``. Because ``Status`` is rebuilt from the stored payload on
+    every websocket message, a logged cast error would repeat with each one.
+
+    Args:
+        caplog: Pytest log capture fixture.
+    """
+    with caplog.at_level(logging.ERROR, logger="carrier_api.util"):
+        unit = StatusUnit(
+            {"comprpm": "", "suctpress": "", "oducoiltmp": " ", "exvpos": "", "linevolt": ""}
+        )
+
+    assert unit.as_dict() == {}
     assert caplog.text == ""
 
 

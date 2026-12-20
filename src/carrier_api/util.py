@@ -44,17 +44,18 @@ def holds_no_value(value: Any) -> bool:
     """Return whether a reading is one of Carrier's placeholders for "no value".
 
     Carrier sends ``{}``, only a unit tag (``{"$": {"unit": "RPM"}}`` or
-    ``{"attr": "unit", "attr_value": "RPM"}``) or ``"N/A"`` for a reading it
-    does not have at the moment.
+    ``{"attr": "unit", "attr_value": "RPM"}``), ``"N/A"`` or an empty string for
+    a reading it does not have at the moment.
 
     Args:
         value: Raw JSON value of a field, after unwrapping.
 
     Returns:
-        True for an empty object, one holding only unit tags, or ``"N/A"``.
+        True for an empty object, one holding only unit tags, ``"N/A"`` or a
+        blank string.
     """
     if isinstance(value, str):
-        return value.lower() in NO_VALUE_TEXTS
+        return value.strip().lower() in NO_VALUE_TEXTS
     return isinstance(value, Mapping) and set(value) <= VALUE_WRAPPER_TAG_KEYS
 
 
@@ -77,7 +78,7 @@ def safely_get_json_value(
     as in ``{"_": "390", "attr": "unit", "attr_value": "RPM"}``. String
     values of ``"none"`` are normalized to ``None`` before optional casting.
     When a cast is requested, Carrier's no-value placeholders (``{}``, an
-    object holding only a unit tag, or ``"N/A"``) also resolve to ``None``,
+    object holding only a unit tag, ``"N/A"`` or a blank string) also resolve to ``None``,
     without logging a cast error; without a cast they are returned as they are.
 
     Args:
