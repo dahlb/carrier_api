@@ -16,6 +16,7 @@ from carrier_api import (
     Status,
     System,
     WebsocketDataUpdater,
+    api_websocket_data_updater,
 )
 from carrier_api.api_websocket_data_updater import (
     diagnostic_status_values,
@@ -647,20 +648,54 @@ async def test_notification_message_is_logged_at_debug_and_skipped(
     assert carrier_system.config.as_dict() == original_config_payload
 
 
+def _reject_marker(monkeypatch: pytest.MonkeyPatch, model_name: str, marker: str) -> None:
+    """Make the updater's ``Status`` or ``Config`` raise for a payload containing a marker.
+
+    Args:
+        monkeypatch: Pytest fixture used to replace the model in the updater module.
+        model_name: ``"Status"`` or ``"Config"``.
+        marker: Text whose presence in the raw payload makes the model raise.
+    """
+    real_model = getattr(api_websocket_data_updater, model_name)
+
+    def build(raw: dict[str, Any]) -> Any:
+        """Build the real model, or raise for a payload carrying the marker.
+
+        Args:
+            raw: Raw payload the updater passes to the model.
+
+        Returns:
+            The real model instance.
+
+        Raises:
+            ValueError: When the payload contains the marker.
+        """
+        if marker in json.dumps(raw):
+            raise ValueError(f"{marker!r} cannot be parsed")
+        return real_model(raw)
+
+    monkeypatch.setattr(api_websocket_data_updater, model_name, build)
+
+
 @pytest.mark.asyncio
 async def test_status_message_that_fails_to_parse_leaves_status_untouched(
     data_updater: WebsocketDataUpdater,
     carrier_system: System,
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """Keep a status message that cannot be parsed out of the stored raw status.
 
     A merged value that fails ``Status`` would otherwise stay in ``raw`` and
-    fail every later status message too.
+    fail every later status message too. ``Status`` is made to fail for the
+    marker value, so the test does not depend on which field Carrier sends that
+    the models cannot read.
 
     Args:
         data_updater: Websocket updater under test.
         carrier_system: Prepared system model that receives the update.
+        monkeypatch: Pytest fixture used to make ``Status`` reject the marker.
     """
+    _reject_marker(monkeypatch, "Status", "turbo")
     zone_id = carrier_system.status.zones[0].api_id
     original_status_payload = carrier_system.status.as_dict()
     bad_message = json.dumps(
@@ -693,13 +728,16 @@ async def test_status_message_that_fails_to_parse_leaves_status_untouched(
 async def test_config_message_that_fails_to_parse_leaves_config_untouched(
     data_updater: WebsocketDataUpdater,
     carrier_system: System,
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """Keep a config message that cannot be parsed out of the stored raw config.
 
     Args:
         data_updater: Websocket updater under test.
         carrier_system: Prepared system model that receives the update.
+        monkeypatch: Pytest fixture used to make ``Config`` reject the marker.
     """
+    _reject_marker(monkeypatch, "Config", "bogus")
     zone = carrier_system.config.raw["zones"][0]
     activity_id = zone["activities"][0]["id"]
     original_config_payload = carrier_system.config.as_dict()
@@ -1106,3 +1144,37 @@ async def test_no_value_placeholders_clear_a_reading_without_logging(
         assert outdoor_unit.outdoor_fan_rpm == 410
 
     assert caplog.text == ""
+
+
+@pytest.mark.asyncio
+async def test_unknown_fan_and_activity_values_are_read_as_missing(
+    data_updater: WebsocketDataUpdater,
+    carrier_system: System,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """Read a fan mode or activity Carrier adds later as missing, warning once (#197).
+
+    Args:
+        data_updater: Websocket updater under test.
+        carrier_system: Prepared system model that receives the updates.
+        caplog: Log capture fixture.
+    """
+    zone_id = carrier_system.status.zones[0].api_id
+    message = json.dumps(
+        {
+            "messageType": "InfinityStatus",
+            "deviceId": "SERIALXXX",
+            "zones": [{"id": zone_id, "fan": "turbo", "currentActivity": "eco"}],
+        }
+    )
+
+    with caplog.at_level(logging.WARNING, logger="carrier_api.util"):
+        await data_updater.message_handler(message)
+        await data_updater.message_handler(message)
+
+    zone = carrier_system.status.zones[0]
+    assert (zone.fan, zone.current_status_activity_type) == (None, None)
+    assert zone.as_dict()["fan"] is None
+    assert caplog.text.count("Unknown FanModes value 'turbo'") == 1
+    assert caplog.text.count("Unknown ActivityTypes value 'eco'") == 1
+    assert "ERROR" not in caplog.text

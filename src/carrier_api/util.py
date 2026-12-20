@@ -1,12 +1,17 @@
 """Utility helpers shared by Carrier API model parsers."""
 
 from collections.abc import Callable, Mapping
+from enum import Enum
 from logging import getLogger
 from typing import Any
 
 from .const import NO_VALUE_TEXTS, VALUE_WRAPPER_METADATA_KEYS, VALUE_WRAPPER_TAG_KEYS
 
 _LOGGER = getLogger(__name__)
+
+# (enum name, value) pairs already reported, so an unknown value is logged once
+# per process instead of with every status or config update.
+_REPORTED_UNKNOWN_ENUM_VALUES: set[tuple[str, str]] = set()
 
 
 def unwrap_json_value(value: Any, field_name: str) -> Any:
@@ -124,3 +129,36 @@ def safely_get_json_value(
             )
             value = None
     return value
+
+
+def safely_get_enum[EnumT: Enum](
+    json: Mapping[str, Any] | list[Any], key: str, enum_type: type[EnumT]
+) -> EnumT | None:
+    """Read a value as a member of ``enum_type``, tolerating values Carrier adds or omits.
+
+    A missing value or one of Carrier's no-value placeholders resolves to
+    ``None``. A value the enum does not know (for example a fan speed added in
+    later firmware) also resolves to ``None``, and is logged as a warning once
+    per distinct value, so one unexpected value never fails the whole model.
+
+    Args:
+        json: Mapping or list to read from.
+        key: Dot-separated lookup path, as for ``safely_get_json_value``.
+        enum_type: Enum to convert the value to.
+
+    Returns:
+        The enum member, or ``None`` when the value is missing or unknown.
+    """
+    value = safely_get_json_value(json, key)
+    if value is None or holds_no_value(value):
+        return None
+    try:
+        return enum_type(value)
+    except ValueError, TypeError:
+        reported = (enum_type.__name__, repr(value))
+        if reported not in _REPORTED_UNKNOWN_ENUM_VALUES:
+            _REPORTED_UNKNOWN_ENUM_VALUES.add(reported)
+            _LOGGER.warning(
+                "Unknown %s value %r for %s; treating it as missing", enum_type.__name__, value, key
+            )
+        return None
