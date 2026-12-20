@@ -12,6 +12,8 @@ _LOGGER = getLogger(__name__)
 # (enum name, value) pairs already reported, so an unknown value is logged once
 # per process instead of with every status or config update.
 _REPORTED_UNKNOWN_ENUM_VALUES: set[tuple[str, str]] = set()
+# Payload fields already reported as missing their list, logged once per process.
+_REPORTED_MISSING_LISTS: set[str] = set()
 
 
 def unwrap_json_value(value: Any, field_name: str) -> Any:
@@ -129,6 +131,26 @@ def safely_get_json_value(
             )
             value = None
     return value
+
+
+def list_or_warn_once(value: Any, field: str) -> list[Any]:
+    """Return a list field's items, warning once when Carrier sent no list.
+
+    Args:
+        value: Raw value of the field, possibly ``null`` or a placeholder.
+        field: Field name for the warning, such as ``status.zones``.
+
+    Returns:
+        The value when it is a list, otherwise an empty list. The first time a
+        field arrives without a list, that is logged as a warning, so a system
+        whose zones disappear says why without repeating it on every update.
+    """
+    if isinstance(value, list):
+        return value
+    if field not in _REPORTED_MISSING_LISTS:
+        _REPORTED_MISSING_LISTS.add(field)
+        _LOGGER.warning("Carrier sent %s without a list (%.80r); reading it as empty", field, value)
+    return []
 
 
 def safely_get_enum[EnumT: Enum](

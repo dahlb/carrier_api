@@ -5,7 +5,7 @@ from logging import getLogger
 from typing import TYPE_CHECKING, Any
 
 from .const import ActivityTypes, FanModes
-from .util import safely_get_enum, safely_get_json_value
+from .util import list_or_warn_once, safely_get_enum, safely_get_json_value
 
 if TYPE_CHECKING:
     from .status import StatusZone
@@ -13,18 +13,42 @@ if TYPE_CHECKING:
 _LOGGER = getLogger(__name__)
 
 
-def active_schedule_periods(periods_json: list[dict[str, Any]]) -> list[dict[str, Any]]:
+def active_schedule_periods(periods_json: Any) -> list[dict[str, Any]]:
     """Filter a Carrier schedule period list down to enabled periods.
 
     Args:
-        periods_json: Raw period objects from a Carrier zone schedule day.
+        periods_json: Raw period objects from a Carrier zone schedule day. A
+            value that isn't a list (``null`` or a placeholder) has no periods.
 
     Returns:
-        A list containing only periods whose ``enabled`` value is ``"on"``.
+        A list containing only period objects whose ``enabled`` value is ``"on"``.
     """
-    return list(
-        filter(lambda period: safely_get_json_value(period, "enabled") == "on", periods_json)
-    )
+    if not isinstance(periods_json, list):
+        return []
+    return [
+        period
+        for period in periods_json
+        if isinstance(period, dict) and safely_get_json_value(period, "enabled") == "on"
+    ]
+
+
+def period_start(period: dict[str, Any]) -> tuple[int, int] | None:
+    """Read a schedule period's start time.
+
+    Args:
+        period: Raw period object from a Carrier zone schedule day.
+
+    Returns:
+        ``(hours, minutes)`` for a ``"HH:MM"`` start time, or ``None`` when the
+        time is missing or not in that form, so the period can be skipped.
+    """
+    time_text = period.get("time")
+    if not isinstance(time_text, str):
+        return None
+    hours, separator, minutes = time_text.strip().partition(":")
+    if not separator or not hours.isdigit() or not minutes.isdigit():
+        return None
+    return int(hours), int(minutes)
 
 
 class ConfigZoneActivity:
@@ -141,10 +165,15 @@ class ConfigZone:
         )
         self.hold: bool = safely_get_json_value(zone_json, "hold") == "on"
         self.hold_until: str = safely_get_json_value(zone_json, "otmr")
-        self.program_json: dict[str, Any] = safely_get_json_value(zone_json, "program")
+        program_json = safely_get_json_value(zone_json, "program")
+        # A program that isn't an object (null or a placeholder) is no program.
+        self.program_json: dict[str, Any] | None = (
+            program_json if isinstance(program_json, dict) else None
+        )
         self.occupancy_enabled: bool = safely_get_json_value(zone_json, "occEnabled") == "on"
         self.activities: list[ConfigZoneActivity] = []
-        for zone_activity_json in safely_get_json_value(zone_json, "activities"):
+        activities_json = safely_get_json_value(zone_json, "activities")
+        for zone_activity_json in activities_json if isinstance(activities_json, list) else []:
             self._add_activity(ConfigZoneActivity(zone_activity_json=zone_activity_json))
         if vacation_json["fan"] is not None:
             self._add_activity(ConfigZoneActivity(zone_activity_json=vacation_json))
@@ -187,8 +216,7 @@ class ConfigZone:
         """
         now = datetime.now(UTC).astimezone()
         sunday_0_index_today = int(now.date().strftime("%w"))
-        yesterday_schedule = self.program_json["day"][(sunday_0_index_today + 8) % 7]
-        return active_schedule_periods(yesterday_schedule["period"])
+        return self._day_active_periods((sunday_0_index_today + 8) % 7)
 
     def today_active_periods(self) -> list[dict[str, Any]]:
         """Return enabled schedule periods for today.
@@ -199,8 +227,23 @@ class ConfigZone:
         """
         now = datetime.now(UTC).astimezone()
         sunday_0_index_today = int(now.date().strftime("%w"))
-        today_schedule_json = self.program_json["day"][sunday_0_index_today]
-        return active_schedule_periods(today_schedule_json["period"])
+        return self._day_active_periods(sunday_0_index_today)
+
+    def _day_active_periods(self, day_index: int) -> list[dict[str, Any]]:
+        """Return the enabled periods of one program day.
+
+        Args:
+            day_index: Position of the day in the program, Sunday = 0.
+
+        Returns:
+            The day's enabled period objects; empty when the program, the day
+            or its period list is missing or not the expected shape.
+        """
+        days = self.program_json.get("day") if self.program_json is not None else None
+        if not isinstance(days, list) or not 0 <= day_index < len(days):
+            return []
+        day = days[day_index]
+        return active_schedule_periods(day.get("period") if isinstance(day, dict) else None)
 
     def current_scheduled_activity(self) -> ConfigZoneActivity | None:
         """Determine the zone activity implied by local schedule configuration.
@@ -225,16 +268,14 @@ class ConfigZone:
         now = datetime.now(UTC).astimezone()
         reversed_active_periods = reversed(self.today_active_periods())
         for active_period in reversed_active_periods:
-            hours, minutes = active_period["time"].split(":")
-            if (int(hours) < now.hour) or (int(hours) == now.hour and int(minutes) <= now.minute):
-                return self.find_activity(
-                    safely_get_json_value(active_period, "activity", ActivityTypes)
-                )
+            start = period_start(active_period)
+            if start is not None and start <= (now.hour, now.minute):
+                return self.find_activity(safely_get_enum(active_period, "activity", ActivityTypes))
         yesterday_active_periods = list(self.yesterday_active_periods())
         if not yesterday_active_periods:
             return None
         return self.find_activity(
-            safely_get_json_value(yesterday_active_periods[-1], "activity", ActivityTypes)
+            safely_get_enum(yesterday_active_periods[-1], "activity", ActivityTypes)
         )
 
     def current_activity(self) -> ConfigZoneActivity | None:
@@ -288,17 +329,15 @@ class ConfigZone:
         """
         now = datetime.now(UTC).astimezone()
         sunday_0_index_today = int(now.date().strftime("%w"))
-        active_periods = self.today_active_periods()
-        for active_period in active_periods:
-            period_time: str = active_period["time"]
-            hours, minutes = period_time.split(":")
-            if (int(hours) > now.hour) or (int(hours) == now.hour and int(minutes) > now.minute):
+        for active_period in self.today_active_periods():
+            start = period_start(active_period)
+            if start is not None and start > (now.hour, now.minute):
+                period_time: str = active_period["time"]
                 return period_time
-        tomorrow_schedule = self.program_json["day"][(sunday_0_index_today + 1) % 7]
-        tomorrow_active_schedule_periods = active_schedule_periods(tomorrow_schedule["period"])
-        if len(tomorrow_active_schedule_periods) > 0:
-            first_period_time: str = tomorrow_active_schedule_periods[0]["time"]
-            return first_period_time
+        for active_period in self._day_active_periods((sunday_0_index_today + 1) % 7):
+            if period_start(active_period) is not None:
+                first_period_time: str = active_period["time"]
+                return first_period_time
         return None
 
     def as_dict(self, status_zone: StatusZone | None = None) -> dict[str, Any]:
@@ -413,7 +452,9 @@ class Config:
             "fan": self.raw["vacfan"],
         }
         self.zones = []
-        for zone_json in safely_get_json_value(self.raw, "zones"):
+        for zone_json in list_or_warn_once(
+            safely_get_json_value(self.raw, "zones"), "config.zones"
+        ):
             if safely_get_json_value(zone_json, "enabled") == "on":
                 self.zones.append(ConfigZone(zone_json=zone_json, vacation_json=vacation_json))
 
