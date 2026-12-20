@@ -10,7 +10,15 @@ from typing import Any, ClassVar, Self, cast
 from aiohttp import ClientConnectionError, ClientError, ClientSession
 from gql import GraphQLRequest, gql
 from gql.transport.exceptions import TransportQueryError, TransportServerError
-from graphql import GraphQLSchema, build_client_schema, print_ast, validate
+from graphql import (
+    FieldNode,
+    GraphQLSchema,
+    OperationDefinitionNode,
+    SelectionSetNode,
+    build_client_schema,
+    print_ast,
+    validate,
+)
 import pytest
 
 import carrier_api
@@ -1365,30 +1373,18 @@ def carrier_schema() -> GraphQLSchema:
     return build_client_schema(introspection)
 
 
-@pytest.mark.asyncio
-@pytest.mark.parametrize(
-    ("method_name", "args"),
-    [
-        ("get_user_info", ()),
-        ("get_systems", ()),
-        ("get_energy", ("SERIAL",)),
-    ],
-)
-async def test_read_queries_validate_against_captured_schema(
-    monkeypatch: pytest.MonkeyPatch,
-    carrier_schema: GraphQLSchema,
-    method_name: str,
-    args: tuple[str, ...],
-) -> None:
-    """Validate each read query against the captured Carrier schema.
-
-    Catches misspelled or removed fields before Carrier rejects the query at runtime.
+async def _capture_read_query(
+    monkeypatch: pytest.MonkeyPatch, method_name: str, *args: str
+) -> GraphQLRequest:
+    """Call a read method and return the GraphQL request it would send.
 
     Args:
         monkeypatch: Pytest fixture used to capture the outgoing request.
-        carrier_schema: Captured Carrier GraphQL schema.
         method_name: Connection method that sends the query.
-        args: Positional arguments for the method.
+        *args: Positional arguments for the method.
+
+    Returns:
+        The single request the method built.
     """
     connection = ApiConnectionGraphql(
         username="user@example.com",
@@ -1417,9 +1413,39 @@ async def test_read_queries_validate_against_captured_schema(
     await getattr(connection, method_name)(*args)
 
     assert len(captured) == 1
-    assert validate(carrier_schema, captured[0].document) == []
+    return captured[0]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("method_name", "args"),
+    [
+        ("get_user_info", ()),
+        ("get_systems", ()),
+        ("get_energy", ("SERIAL",)),
+    ],
+)
+async def test_read_queries_validate_against_captured_schema(
+    monkeypatch: pytest.MonkeyPatch,
+    carrier_schema: GraphQLSchema,
+    method_name: str,
+    args: tuple[str, ...],
+) -> None:
+    """Validate each read query against the captured Carrier schema.
+
+    Catches misspelled or removed fields before Carrier rejects the query at runtime.
+
+    Args:
+        monkeypatch: Pytest fixture used to capture the outgoing request.
+        carrier_schema: Captured Carrier GraphQL schema.
+        method_name: Connection method that sends the query.
+        args: Positional arguments for the method.
+    """
+    request = await _capture_read_query(monkeypatch, method_name, *args)
+
+    assert validate(carrier_schema, request.document) == []
     if method_name == "get_systems":
-        query_text = print_ast(captured[0].document)
+        query_text = print_ast(request.document)
         for field in ("ventlvl", "cfgvent", "venthtg", "ventspdhtg", "ventclg", "ventspdclg"):
             assert field in query_text
 
@@ -2068,3 +2094,69 @@ async def test_set_system_vacation_sends_only_system_flag(
         "ok": True,
         "variables": {"input": {"serial": "ABC123", "vacat": expected}},
     }
+
+
+def _selected_fields(selection_set: SelectionSetNode | None, path: tuple[str, ...]) -> set[str]:
+    """Return the field names selected at a path in a GraphQL selection set.
+
+    Args:
+        selection_set: Selection set to start from.
+        path: Field names to descend through, outermost first.
+
+    Returns:
+        The names of the fields selected at the end of the path, empty when the
+        path is not selected.
+    """
+    for name in path:
+        if selection_set is None:
+            return set()
+        selection_set = next(
+            (
+                selection.selection_set
+                for selection in selection_set.selections
+                if isinstance(selection, FieldNode) and selection.name.value == name
+            ),
+            None,
+        )
+    if selection_set is None:
+        return set()
+    return {
+        selection.name.value
+        for selection in selection_set.selections
+        if isinstance(selection, FieldNode)
+    }
+
+
+@pytest.mark.asyncio
+async def test_systems_query_requests_unit_readings_and_damper_position(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Request the readings the models parse, so they have values after a refresh.
+
+    Without them the outdoor unit readings and zone damper positions stay empty
+    until a websocket message supplies them.
+
+    Args:
+        monkeypatch: Pytest fixture used to capture the outgoing request.
+    """
+    request = await _capture_read_query(monkeypatch, "get_systems")
+
+    (operation,) = request.document.definitions
+    assert isinstance(operation, OperationDefinitionNode)
+    status_path = ("infinitySystems", "status")
+    assert {
+        "opmode",
+        "oducoiltmp",
+        "linevolt",
+        "comprpm",
+        "suctpress",
+        "sucttemp",
+        "suctsupheat",
+        "dischargetmp",
+        "exvpos",
+    } <= _selected_fields(operation.selection_set, (*status_path, "odu"))
+    assert "damperposition" in _selected_fields(operation.selection_set, (*status_path, "zones"))
+    # Carrier rejects the whole query when it includes config.staticPressure.
+    assert "staticPressure" not in _selected_fields(
+        operation.selection_set, ("infinitySystems", "config")
+    )
