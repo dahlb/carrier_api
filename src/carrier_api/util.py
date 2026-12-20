@@ -4,7 +4,7 @@ from collections.abc import Callable, Mapping
 from logging import getLogger
 from typing import Any
 
-from .const import VALUE_WRAPPER_METADATA_KEYS
+from .const import NO_VALUE_TEXTS, VALUE_WRAPPER_METADATA_KEYS, VALUE_WRAPPER_TAG_KEYS
 
 _LOGGER = getLogger(__name__)
 
@@ -18,8 +18,8 @@ def unwrap_json_value(value: Any, field_name: str) -> Any:
     ``attr_value``), as in
     ``{"attr": "unit", "attr_value": "PSI", "dischargepressure": "154"}``. When
     the field's own key is absent, ``_`` is unwrapped the same way, as in
-    ``{"_": "390", "attr": "unit", "attr_value": "RPM"}``. Any other object is
-    returned as is.
+    ``{"_": "390", "attr": "unit", "attr_value": "RPM"}`` or
+    ``{"_": "390", "$": {"unit": "RPM"}}``. Any other object is returned as is.
 
     Args:
         value: Raw JSON value of the field.
@@ -40,6 +40,25 @@ def unwrap_json_value(value: Any, field_name: str) -> Any:
     return value
 
 
+def holds_no_value(value: Any) -> bool:
+    """Return whether a reading is one of Carrier's placeholders for "no value".
+
+    Carrier sends ``{}``, only a unit tag (``{"$": {"unit": "RPM"}}`` or
+    ``{"attr": "unit", "attr_value": "RPM"}``), ``"N/A"`` or an empty string for
+    a reading it does not have at the moment.
+
+    Args:
+        value: Raw JSON value of a field, after unwrapping.
+
+    Returns:
+        True for an empty object, one holding only unit tags, ``"N/A"`` or a
+        blank string.
+    """
+    if isinstance(value, str):
+        return value.strip().lower() in NO_VALUE_TEXTS
+    return isinstance(value, Mapping) and set(value) <= VALUE_WRAPPER_TAG_KEYS
+
+
 def safely_get_json_value(
     json: Mapping[str, Any] | list[Any],
     key: str,
@@ -58,6 +77,9 @@ def safely_get_json_value(
     ``_`` is unwrapped next to that metadata when the field's own key is absent,
     as in ``{"_": "390", "attr": "unit", "attr_value": "RPM"}``. String
     values of ``"none"`` are normalized to ``None`` before optional casting.
+    When a cast is requested, Carrier's no-value placeholders (``{}``, an
+    object holding only a unit tag, ``"N/A"`` or a blank string) also resolve to ``None``,
+    without logging a cast error; without a cast they are returned as they are.
 
     Args:
         json: Mapping or list to traverse.
@@ -86,6 +108,9 @@ def safely_get_json_value(
             value = None
     except AttributeError:
         pass
+
+    if callable_to_cast is not None and holds_no_value(value):
+        value = None
 
     if callable_to_cast is not None and value is not None:
         try:

@@ -1,6 +1,7 @@
 """Tests for merging Carrier websocket updates into loaded system models."""
 
 import json
+import logging
 from pathlib import Path
 from typing import Any
 
@@ -1052,3 +1053,56 @@ async def test_diagnostic_message_reports_a_firing_burner_while_opstat_is_off(
     assert indoor_unit.gas_valve_open is gas_valve_open
     assert indoor_unit.inducer_rpm == inducer_rpm
     assert indoor_unit.burner_firing is True
+
+
+@pytest.mark.asyncio
+async def test_no_value_placeholders_clear_a_reading_without_logging(
+    data_updater: WebsocketDataUpdater,
+    carrier_system: System,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """Merge Carrier's no-value placeholders as no reading, without cast errors.
+
+    dahlb/ha_carrier#533: some systems send ``{}`` or only a unit tag for a
+    reading they do not have; each used to log an ERROR with a traceback.
+
+    Args:
+        data_updater: Websocket updater under test.
+        carrier_system: Prepared system model that receives the updates.
+        caplog: Log capture fixture.
+    """
+
+    def status_message(odu: dict[str, Any]) -> str:
+        """Build an InfinityStatus message for the outdoor unit.
+
+        Args:
+            odu: Outdoor unit fields of the message.
+
+        Returns:
+            The websocket message text.
+        """
+        return json.dumps({"deviceId": "SERIALXXX", "messageType": "InfinityStatus", "odu": odu})
+
+    with caplog.at_level(logging.ERROR):
+        await data_updater.message_handler(
+            status_message({"outdoorfanrpm": {"_": "390"}, "dcbusvoltage": {"_": "314.9"}})
+        )
+        outdoor_unit = carrier_system.status.outdoor_unit
+        assert outdoor_unit is not None
+        assert (outdoor_unit.outdoor_fan_rpm, outdoor_unit.dc_bus_voltage) == (390, 314.9)
+
+        await data_updater.message_handler(
+            status_message({"outdoorfanrpm": {}, "dcbusvoltage": {"$": {"unit": "V"}}})
+        )
+        outdoor_unit = carrier_system.status.outdoor_unit
+        assert outdoor_unit is not None
+        assert (outdoor_unit.outdoor_fan_rpm, outdoor_unit.dc_bus_voltage) == (None, None)
+
+        await data_updater.message_handler(
+            status_message({"outdoorfanrpm": {"_": "410", "$": {"unit": "RPM"}}})
+        )
+        outdoor_unit = carrier_system.status.outdoor_unit
+        assert outdoor_unit is not None
+        assert outdoor_unit.outdoor_fan_rpm == 410
+
+    assert caplog.text == ""
