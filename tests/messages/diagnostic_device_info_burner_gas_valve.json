@@ -1,0 +1,14 @@
+{
+   "serial": "SERIALXXX",
+   "name": "diagnostic-device-info",
+   "value": {
+      "idu": {
+         "opstat": "off",
+         "gasvalve": true,
+         "inducer": true,
+         "inducerrpm": 2460,
+         "lowpressureswitch": true,
+         "cfm": 352
+      }
+   }
+}

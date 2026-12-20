@@ -1,6 +1,7 @@
 """Tests for merging Carrier websocket updates into loaded system models."""
 
 import json
+import logging
 from pathlib import Path
 from typing import Any
 
@@ -1018,3 +1019,90 @@ def test_unwrap_unit_values_only_unwraps_wrapped_unit_readings() -> None:
         "idu": {"blwrpm": "450"},
         "zones": [{"id": "1", "rt": {"_": "70"}}],
     }
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("message_path", "gas_valve_open", "inducer_rpm"),
+    [
+        ("messages/diagnostic_device_info_burner_gas_valve.json", True, 2460),
+        ("messages/diagnostic_device_info_burner_inducer_only.json", None, 2720),
+    ],
+)
+async def test_diagnostic_message_reports_a_firing_burner_while_opstat_is_off(
+    data_updater: WebsocketDataUpdater,
+    carrier_system: System,
+    message_path: str,
+    gas_valve_open: bool | None,
+    inducer_rpm: int,
+) -> None:
+    """Read the burner readings a modulating furnace sends while ``opstat`` is ``off``.
+
+    Args:
+        data_updater: Websocket updater under test.
+        carrier_system: Prepared system model that receives the update.
+        message_path: Fixture holding the diagnostic message.
+        gas_valve_open: Expected gas valve state.
+        inducer_rpm: Expected inducer speed.
+    """
+    await data_updater.message_handler(_load_message(message_path))
+
+    indoor_unit = carrier_system.status.indoor_unit
+    assert indoor_unit is not None
+    assert carrier_system.status.indoor_unit_operational_status == "off"
+    assert indoor_unit.gas_valve_open is gas_valve_open
+    assert indoor_unit.inducer_rpm == inducer_rpm
+    assert indoor_unit.burner_firing is True
+
+
+@pytest.mark.asyncio
+async def test_no_value_placeholders_clear_a_reading_without_logging(
+    data_updater: WebsocketDataUpdater,
+    carrier_system: System,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """Merge Carrier's no-value placeholders as no reading, without cast errors.
+
+    dahlb/ha_carrier#533: some systems send ``{}`` or only a unit tag for a
+    reading they do not have; each used to log an ERROR with a traceback.
+
+    Args:
+        data_updater: Websocket updater under test.
+        carrier_system: Prepared system model that receives the updates.
+        caplog: Log capture fixture.
+    """
+
+    def status_message(odu: dict[str, Any]) -> str:
+        """Build an InfinityStatus message for the outdoor unit.
+
+        Args:
+            odu: Outdoor unit fields of the message.
+
+        Returns:
+            The websocket message text.
+        """
+        return json.dumps({"deviceId": "SERIALXXX", "messageType": "InfinityStatus", "odu": odu})
+
+    with caplog.at_level(logging.ERROR):
+        await data_updater.message_handler(
+            status_message({"outdoorfanrpm": {"_": "390"}, "dcbusvoltage": {"_": "314.9"}})
+        )
+        outdoor_unit = carrier_system.status.outdoor_unit
+        assert outdoor_unit is not None
+        assert (outdoor_unit.outdoor_fan_rpm, outdoor_unit.dc_bus_voltage) == (390, 314.9)
+
+        await data_updater.message_handler(
+            status_message({"outdoorfanrpm": {}, "dcbusvoltage": {"$": {"unit": "V"}}})
+        )
+        outdoor_unit = carrier_system.status.outdoor_unit
+        assert outdoor_unit is not None
+        assert (outdoor_unit.outdoor_fan_rpm, outdoor_unit.dc_bus_voltage) == (None, None)
+
+        await data_updater.message_handler(
+            status_message({"outdoorfanrpm": {"_": "410", "$": {"unit": "RPM"}}})
+        )
+        outdoor_unit = carrier_system.status.outdoor_unit
+        assert outdoor_unit is not None
+        assert outdoor_unit.outdoor_fan_rpm == 410
+
+    assert caplog.text == ""

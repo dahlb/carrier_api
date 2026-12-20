@@ -1,0 +1,18 @@
+{
+   "serial": "SERIALXXX",
+   "name": "diagnostic-device-info",
+   "value": {
+      "idu": {
+         "blwrpm": 651,
+         "statpress": 0.32,
+         "inducerrpm": 2720,
+         "opstat": "off",
+         "cfm": 788,
+         "coiltemp": 0,
+         "lat": 0
+      },
+      "system": {
+         "oat": 32
+      }
+   }
+}

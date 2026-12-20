@@ -31,6 +31,28 @@ def _lockout_active(status_unit_json: dict[str, Any]) -> bool | None:
     return None
 
 
+def _switch_on(status_unit_json: dict[str, Any], key: str) -> bool | None:
+    """Read an on/off flag Carrier sends as a boolean or as text.
+
+    Websocket messages send booleans such as ``"gasvalve": true``; GraphQL
+    payloads send ``"on"`` / ``"off"`` text for similar flags.
+
+    Args:
+        status_unit_json: Raw ``idu`` or ``odu`` object from the Carrier
+            status response.
+        key: Field holding the flag.
+
+    Returns:
+        ``True`` or ``False`` when the unit reports the flag, otherwise ``None``.
+    """
+    value = safely_get_json_value(status_unit_json, key)
+    if value is None:
+        return None
+    if isinstance(value, bool):
+        return value
+    return str(value).lower() in ("on", "true", "1")
+
+
 class StatusUnit:
     """Runtime status details for a Carrier indoor or outdoor unit.
 
@@ -106,6 +128,29 @@ class StatusUnit:
         )
         self.operating_mode: str | None = safely_get_json_value(status_unit_json, "opmode")
         self.lockout_active: bool | None = _lockout_active(status_unit_json)
+        self.inducer_rpm: int | None = safely_get_json_value(status_unit_json, "inducerrpm", int)
+        self.gas_valve_open: bool | None = _switch_on(status_unit_json, "gasvalve")
+
+    @property
+    def burner_firing(self) -> bool | None:
+        """Return whether a gas furnace is burning, from its burner readings.
+
+        Some modulating furnaces report ``opstat`` as ``off`` for a whole heat
+        cycle, so the burner readings are the only sign that they are firing.
+        ``gasvalve`` (sent by some thermostats) says so exactly. Without it, a
+        running inducer is taken as firing; the inducer also runs for the purge
+        before and after each burn, so this reads as firing a little longer
+        than the flame does.
+
+        Returns:
+            ``True`` or ``False`` when the unit reports a gas valve or inducer
+            reading, otherwise ``None``.
+        """
+        if self.gas_valve_open is not None:
+            return self.gas_valve_open
+        if self.inducer_rpm is not None:
+            return self.inducer_rpm > 0
+        return None
 
     def as_dict(self) -> dict[str, Any]:
         """Return a dictionary representation of unit runtime details.
@@ -136,6 +181,8 @@ class StatusUnit:
             "pfc_temperature": self.pfc_temperature,
             "operating_mode": self.operating_mode,
             "lockout_active": self.lockout_active,
+            "inducer_rpm": self.inducer_rpm,
+            "gas_valve_open": self.gas_valve_open,
         }
         return {key: value for key, value in values.items() if value is not None}
 
