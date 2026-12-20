@@ -5,7 +5,7 @@ from logging import getLogger
 from typing import TYPE_CHECKING, Any
 
 from .const import ActivityTypes, FanModes
-from .util import safely_get_json_value
+from .util import safely_get_enum, safely_get_json_value
 
 if TYPE_CHECKING:
     from .status import StatusZone
@@ -37,9 +37,11 @@ class ConfigZoneActivity:
             zone_activity_json: Raw activity object from a zone configuration,
                 including activity type, set points, and fan mode.
         """
-        self.type: ActivityTypes = ActivityTypes(safely_get_json_value(zone_activity_json, "type"))
+        # Unknown or missing values are None (see safely_get_enum) rather than
+        # failing the whole config; ConfigZone drops an activity without a type.
+        self.type: ActivityTypes | None = safely_get_enum(zone_activity_json, "type", ActivityTypes)
         self.api_id = safely_get_json_value(zone_activity_json, "id")
-        self.fan: FanModes = FanModes(zone_activity_json["fan"])
+        self.fan: FanModes | None = safely_get_enum(zone_activity_json, "fan", FanModes)
         self.heat_set_point: float = safely_get_json_value(zone_activity_json, "htsp", float)
         self.cool_set_point: float = safely_get_json_value(zone_activity_json, "clsp", float)
 
@@ -52,8 +54,8 @@ class ConfigZoneActivity:
         """
         return {
             "api_id": self.api_id,
-            "type": self.type.value,
-            "fan": self.fan.value,
+            "type": self.type.value if self.type is not None else None,
+            "fan": self.fan.value if self.fan is not None else None,
             "heat_set_point": self.heat_set_point,
             "cool_set_point": self.cool_set_point,
         }
@@ -134,29 +136,43 @@ class ConfigZone:
         """
         self.api_id = safely_get_json_value(zone_json, "id", str)
         self.name: str = safely_get_json_value(zone_json, "name")
-        self.hold_activity: ActivityTypes = safely_get_json_value(
+        self.hold_activity: ActivityTypes | None = safely_get_enum(
             zone_json, "holdActivity", ActivityTypes
         )
         self.hold: bool = safely_get_json_value(zone_json, "hold") == "on"
         self.hold_until: str = safely_get_json_value(zone_json, "otmr")
         self.program_json: dict[str, Any] = safely_get_json_value(zone_json, "program")
         self.occupancy_enabled: bool = safely_get_json_value(zone_json, "occEnabled") == "on"
-        self.activities = []
+        self.activities: list[ConfigZoneActivity] = []
         for zone_activity_json in safely_get_json_value(zone_json, "activities"):
-            self.activities.append(ConfigZoneActivity(zone_activity_json=zone_activity_json))
+            self._add_activity(ConfigZoneActivity(zone_activity_json=zone_activity_json))
         if vacation_json["fan"] is not None:
-            self.activities.append(ConfigZoneActivity(zone_activity_json=vacation_json))
+            self._add_activity(ConfigZoneActivity(zone_activity_json=vacation_json))
 
-    def find_activity(self, activity_name: ActivityTypes) -> ConfigZoneActivity | None:
+    def _add_activity(self, activity: ConfigZoneActivity) -> None:
+        """Keep an activity whose type is known; one without a type can't be selected.
+
+        Args:
+            activity: Activity parsed from the zone configuration.
+        """
+        if activity.type is None:
+            _LOGGER.debug("Skipping a zone activity without a known type: %s", activity.api_id)
+            return
+        self.activities.append(activity)
+
+    def find_activity(self, activity_name: ActivityTypes | None) -> ConfigZoneActivity | None:
         """Find a configured zone activity by activity type.
 
         Args:
-            activity_name: Activity type to locate.
+            activity_name: Activity type to locate; ``None`` (an unknown type)
+                matches no activity.
 
         Returns:
             The matching configured activity, or ``None`` when the activity is
-            not present for the zone.
+            not present for the zone or the type is unknown.
         """
+        if activity_name is None:
+            return None
         for activity in self.activities:
             if activity.type == activity_name:
                 return activity

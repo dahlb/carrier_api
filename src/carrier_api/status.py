@@ -4,7 +4,7 @@ from datetime import datetime
 from typing import Any
 
 from .const import ActivityTypes, FanModes, SystemModes, TemperatureUnits
-from .util import safely_get_json_value
+from .util import safely_get_enum, safely_get_json_value
 
 
 def _lockout_active(status_unit_json: dict[str, Any]) -> bool | None:
@@ -217,13 +217,15 @@ class StatusZone:
         # This is only Carrier's reported activity type. Use
         # ConfigZone.current_status_activity(status_zone) to resolve the full
         # activity profile with fan mode and heat/cool set points.
-        self.current_status_activity_type: ActivityTypes = ActivityTypes(
-            status_zone_json["currentActivity"]
+        # Unknown or missing values are None (see safely_get_enum) rather than
+        # failing the whole status.
+        self.current_status_activity_type: ActivityTypes | None = safely_get_enum(
+            status_zone_json, "currentActivity", ActivityTypes
         )
         self.temperature: float = safely_get_json_value(status_zone_json, "rt", float)
         self.humidity: int = safely_get_json_value(status_zone_json, "rh", int)
         self.occupancy: bool = safely_get_json_value(status_zone_json, "occupancy") == "occupied"
-        self.fan: FanModes = FanModes(status_zone_json["fan"])
+        self.fan: FanModes | None = safely_get_enum(status_zone_json, "fan", FanModes)
         self.hold: bool = safely_get_json_value(status_zone_json, "hold") == "on"
         self.hold_until: str = safely_get_json_value(status_zone_json, "otmr")
         self.heat_set_point: float = safely_get_json_value(status_zone_json, "htsp", float)
@@ -232,7 +234,7 @@ class StatusZone:
         self.damper_position: int = safely_get_json_value(status_zone_json, "damperposition", int)
 
     @property
-    def current_activity(self) -> ActivityTypes:
+    def current_activity(self) -> ActivityTypes | None:
         """Return Carrier's live current activity report.
 
         Deprecated:
@@ -250,7 +252,7 @@ class StatusZone:
         return self.current_status_activity_type
 
     @current_activity.setter
-    def current_activity(self, value: ActivityTypes) -> None:
+    def current_activity(self, value: ActivityTypes | None) -> None:
         """Set Carrier's live current activity through the compatibility alias.
 
         Deprecated:
@@ -290,10 +292,14 @@ class StatusZone:
         return {
             "id": self.api_id,
             "name": self.name,
-            "current_status_activity_type": self.current_status_activity_type.value,
+            "current_status_activity_type": (
+                self.current_status_activity_type.value
+                if self.current_status_activity_type is not None
+                else None
+            ),
             "temperature": self.temperature,
             "humidity": self.humidity,
-            "fan": self.fan.value,
+            "fan": self.fan.value if self.fan is not None else None,
             "hold": self.hold,
             "occupancy": self.occupancy,
             "hold_until": self.hold_until,

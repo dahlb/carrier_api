@@ -50,27 +50,12 @@ PLACEHOLDERS: dict[str, Any] = {
 # an ERROR. Shrink this as fields learn to cope; never grow it for new fields.
 KNOWN_FAILURES: dict[str, frozenset[str]] = {
     "config.humidityHome.rhtg": frozenset({"unknown str"}),
-    "config.vacfan": frozenset(
-        {"N/A", "attr-only", "empty str", "unit-only $", "unknown str", "{}"}
-    ),
     "config.vacmaxt": frozenset({"unknown str"}),
     "config.vacmint": frozenset({"unknown str"}),
     "config.zones": frozenset({"null"}),
-    "config.zones.[].activities": frozenset(
-        {"N/A", "attr-only", "null", "unit-only $", "unknown str"}
-    ),
-    "config.zones.[].activities.[]": frozenset(
-        {"N/A", "attr-only", "empty str", "null", "unit-only $", "unknown str", "{}"}
-    ),
+    "config.zones.[].activities": frozenset({"null"}),
     "config.zones.[].activities.[].clsp": frozenset({"unknown str"}),
-    "config.zones.[].activities.[].fan": frozenset(
-        {"N/A", "attr-only", "empty str", "null", "unit-only $", "unknown str", "{}"}
-    ),
     "config.zones.[].activities.[].htsp": frozenset({"unknown str"}),
-    "config.zones.[].activities.[].type": frozenset(
-        {"N/A", "attr-only", "empty str", "null", "unit-only $", "unknown str", "{}"}
-    ),
-    "config.zones.[].holdActivity": frozenset({"unknown str"}),
     "config.zones.[].program": frozenset(
         {"N/A", "attr-only", "empty str", "null", "unit-only $", "unknown str", "{}"}
     ),
@@ -126,12 +111,6 @@ KNOWN_FAILURES: dict[str, frozenset[str]] = {
     "status.ventlvl": frozenset({"unknown str"}),
     "status.zones": frozenset({"null"}),
     "status.zones.[].clsp": frozenset({"unknown str"}),
-    "status.zones.[].currentActivity": frozenset(
-        {"N/A", "attr-only", "empty str", "null", "unit-only $", "unknown str", "{}"}
-    ),
-    "status.zones.[].fan": frozenset(
-        {"N/A", "attr-only", "empty str", "null", "unit-only $", "unknown str", "{}"}
-    ),
     "status.zones.[].htsp": frozenset({"unknown str"}),
     "status.zones.[].rh": frozenset({"unknown str"}),
     "status.zones.[].rt": frozenset({"unknown str"}),
