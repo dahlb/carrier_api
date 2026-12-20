@@ -52,24 +52,8 @@ KNOWN_FAILURES: dict[str, frozenset[str]] = {
     "config.humidityHome.rhtg": frozenset({"unknown str"}),
     "config.vacmaxt": frozenset({"unknown str"}),
     "config.vacmint": frozenset({"unknown str"}),
-    "config.zones": frozenset({"null"}),
-    "config.zones.[].activities": frozenset({"null"}),
     "config.zones.[].activities.[].clsp": frozenset({"unknown str"}),
     "config.zones.[].activities.[].htsp": frozenset({"unknown str"}),
-    "config.zones.[].program": frozenset(
-        {"N/A", "attr-only", "empty str", "null", "unit-only $", "unknown str", "{}"}
-    ),
-    "config.zones.[].program.day": frozenset(
-        {"N/A", "attr-only", "empty str", "null", "unit-only $", "unknown str", "{}"}
-    ),
-    "config.zones.[].program.day.[]": frozenset(
-        {"N/A", "attr-only", "empty str", "null", "unit-only $", "unknown str", "{}"}
-    ),
-    "config.zones.[].program.day.[].period": frozenset({"null"}),
-    "config.zones.[].program.day.[].period.[].activity": frozenset({"unknown str"}),
-    "config.zones.[].program.day.[].period.[].time": frozenset(
-        {"N/A", "attr-only", "empty str", "null", "unit-only $", "unknown str", "{}"}
-    ),
     "status.cfgem": frozenset(
         {"N/A", "attr-only", "empty str", "null", "unit-only $", "unknown str", "{}"}
     ),
@@ -104,12 +88,8 @@ KNOWN_FAILURES: dict[str, frozenset[str]] = {
     "status.odu.suctpress": frozenset({"unknown str"}),
     "status.odu.suctsupheat": frozenset({"unknown str"}),
     "status.odu.sucttemp": frozenset({"unknown str"}),
-    "status.utcTime": frozenset(
-        {"N/A", "attr-only", "empty str", "null", "unit-only $", "unknown str", "{}"}
-    ),
     "status.uvlvl": frozenset({"unknown str"}),
     "status.ventlvl": frozenset({"unknown str"}),
-    "status.zones": frozenset({"null"}),
     "status.zones.[].clsp": frozenset({"unknown str"}),
     "status.zones.[].htsp": frozenset({"unknown str"}),
     "status.zones.[].rh": frozenset({"unknown str"}),

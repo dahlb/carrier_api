@@ -1,10 +1,13 @@
 """Current operational status models for Carrier systems and zones."""
 
 from datetime import datetime
+from logging import getLogger
 from typing import Any
 
 from .const import ActivityTypes, FanModes, SystemModes, TemperatureUnits
-from .util import safely_get_enum, safely_get_json_value
+from .util import list_or_warn_once, safely_get_enum, safely_get_json_value
+
+_LOGGER = getLogger(__name__)
 
 
 def _lockout_active(status_unit_json: dict[str, Any]) -> bool | None:
@@ -326,6 +329,25 @@ class StatusZone:
         return str(self.as_dict())
 
 
+def _parse_time_stamp(time_text: str | None) -> datetime | None:
+    """Parse Carrier's ``utcTime``, tolerating a missing or malformed value.
+
+    Args:
+        time_text: The ``utcTime`` text, or ``None`` when it is missing or a
+            no-value placeholder.
+
+    Returns:
+        The timestamp, or ``None`` when there is none or it isn't ISO 8601.
+    """
+    if time_text is None:
+        return None
+    try:
+        return datetime.fromisoformat(time_text)
+    except ValueError:
+        _LOGGER.debug("Ignoring a utcTime that isn't a timestamp: %r", time_text)
+        return None
+
+
 class Status:
     """Runtime operating status for a Carrier system."""
 
@@ -381,9 +403,9 @@ class Status:
         self.static_pressure: int = safely_get_json_value(self.raw, "idu.statpress", float)
         self.outdoor_unit_operational_status: str = safely_get_json_value(self.raw, "odu.opstat")
         self.indoor_unit_operational_status: str = safely_get_json_value(self.raw, "idu.opstat")
-        self.time_stamp = datetime.fromisoformat(safely_get_json_value(self.raw, "utcTime"))
+        self.time_stamp = _parse_time_stamp(safely_get_json_value(self.raw, "utcTime", str))
         self.zones = []
-        for zone_json in self.raw["zones"]:
+        for zone_json in list_or_warn_once(self.raw.get("zones"), "status.zones"):
             if safely_get_json_value(zone_json, "enabled") == "on":
                 self.zones.append(StatusZone(zone_json))
 

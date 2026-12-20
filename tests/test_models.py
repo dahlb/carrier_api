@@ -335,6 +335,63 @@ def test_status_time_stamp_parses_carrier_and_websocket_utc_formats(
     assert time_stamp.utcoffset() == timedelta(0)
 
 
+@pytest.mark.parametrize("utc_time", [None, "N/A", "", {}, "yesterday"])
+def test_status_without_a_readable_utc_time_still_builds(
+    system_response: dict[str, Any], utc_time: Any, caplog: pytest.LogCaptureFixture
+) -> None:
+    """A missing, placeholder or non-ISO ``utcTime`` leaves only the timestamp unknown.
+
+    Args:
+        system_response: The parsed systems response fixture.
+        utc_time: Raw ``utcTime`` value Carrier might send.
+        caplog: Captures log records.
+    """
+    status_raw = deepcopy(system_response["infinitySystems"][0]["status"])
+    status_raw["utcTime"] = utc_time
+
+    with caplog.at_level(logging.DEBUG):
+        status = Status(status_raw)
+
+    assert status.time_stamp is None
+    assert status.zones
+    assert not [record for record in caplog.records if record.levelno >= logging.WARNING]
+
+
+@pytest.mark.parametrize("zones", [None, {}, "N/A"])
+def test_status_and_config_without_a_zone_list_have_no_zones(
+    system_response: dict[str, Any],
+    zones: Any,
+    caplog: pytest.LogCaptureFixture,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A ``zones`` value that isn't a list reads as no zones, warning once per field.
+
+    Args:
+        system_response: The parsed systems response fixture.
+        zones: Raw ``zones`` value Carrier might send.
+        caplog: Captures log records.
+        monkeypatch: Resets the once-per-process report set.
+    """
+    monkeypatch.setattr(carrier_api.util, "_REPORTED_MISSING_LISTS", set())
+    raw_system = deepcopy(system_response["infinitySystems"][0])
+    raw_system["status"]["zones"] = zones
+    raw_system["config"]["zones"] = zones
+
+    with caplog.at_level(logging.WARNING, logger="carrier_api.util"):
+        for _ in range(2):
+            status = Status(raw_system["status"])
+            config = Config(raw_system["config"])
+
+    assert status.zones == []
+    assert config.zones == []
+    assert status.as_dict()["zones"] == []
+    warnings = [record.getMessage() for record in caplog.records]
+    assert [message.split(" without")[0] for message in warnings] == [
+        "Carrier sent status.zones",
+        "Carrier sent config.zones",
+    ]
+
+
 def test_heat_source_types_is_exported_from_package() -> None:
     """Expose ``HeatSourceTypes`` for ``set_heat_source`` callers."""
     assert carrier_api.HeatSourceTypes is HeatSourceTypes

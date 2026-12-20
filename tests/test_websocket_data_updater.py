@@ -1,5 +1,6 @@
 """Tests for merging Carrier websocket updates into loaded system models."""
 
+from copy import deepcopy
 import json
 import logging
 from pathlib import Path
@@ -1178,3 +1179,176 @@ async def test_unknown_fan_and_activity_values_are_read_as_missing(
     assert caplog.text.count("Unknown FanModes value 'turbo'") == 1
     assert caplog.text.count("Unknown ActivityTypes value 'eco'") == 1
     assert "ERROR" not in caplog.text
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("zones", [None, "N/A", {}, [None, "N/A", {"fan": "low"}]])
+async def test_status_message_without_usable_zones_still_merges(
+    data_updater: WebsocketDataUpdater,
+    carrier_system: System,
+    zones: Any,
+) -> None:
+    """A null or malformed zone list (or zone entries without an id) leaves the zones as they were.
+
+    Args:
+        data_updater: Websocket updater under test.
+        carrier_system: Prepared system model that receives the update.
+        zones: Raw ``zones`` value of the message.
+    """
+    zones_before = carrier_system.status.as_dict()["zones"]
+    message = json.dumps(
+        {"messageType": "InfinityStatus", "deviceId": "SERIALXXX", "oat": "12", "zones": zones}
+    )
+
+    await data_updater.message_handler(message)
+
+    assert carrier_system.status.outdoor_temperature == 12
+    assert carrier_system.status.as_dict()["zones"] == zones_before
+
+
+@pytest.mark.asyncio
+async def test_messages_merge_when_the_loaded_zone_list_is_null(
+    data_updater: WebsocketDataUpdater,
+    carrier_system: System,
+) -> None:
+    """A zone message for a system loaded without a zone list is skipped, not a failure.
+
+    Args:
+        data_updater: Websocket updater under test.
+        carrier_system: Prepared system model that receives the updates.
+    """
+    zone_id = carrier_system.status.zones[0].api_id
+    carrier_system.status = Status({**carrier_system.status.raw, "zones": None})
+    carrier_system.config = Config({**carrier_system.config.raw, "zones": None})
+    status_message = json.dumps(
+        {
+            "messageType": "InfinityStatus",
+            "deviceId": "SERIALXXX",
+            "oat": "12",
+            "zones": [{"id": zone_id, "rt": "70"}],
+        }
+    )
+    config_message = json.dumps(
+        {"messageType": "InfinityConfig", "deviceId": "SERIALXXX", "zones": [{"id": zone_id}]}
+    )
+
+    await data_updater.message_handler(status_message)
+    await data_updater.message_handler(config_message)
+
+    assert carrier_system.status.outdoor_temperature == 12
+    assert carrier_system.status.zones == []
+    assert carrier_system.config.zones == []
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("activities", [None, "N/A", [None, "N/A"]])
+async def test_config_message_without_usable_activities_keeps_the_zone_activities(
+    data_updater: WebsocketDataUpdater,
+    carrier_system: System,
+    activities: Any,
+) -> None:
+    """A null or malformed activity list in a config message changes no activity.
+
+    Args:
+        data_updater: Websocket updater under test.
+        carrier_system: Prepared system model that receives the update.
+        activities: Raw ``activities`` value of the message's zone.
+    """
+    zone = carrier_system.config.zones[0]
+    activities_before = [activity.as_dict() for activity in zone.activities]
+    message = json.dumps(
+        {
+            "messageType": "InfinityConfig",
+            "deviceId": "SERIALXXX",
+            "zones": [{"id": zone.api_id, "name": "Renamed", "activities": activities}],
+        }
+    )
+
+    await data_updater.message_handler(message)
+
+    updated = carrier_system.config.zones[0]
+    assert updated.name == "Renamed"
+    assert [activity.as_dict() for activity in updated.activities] == activities_before
+
+
+@pytest.mark.asyncio
+async def test_config_message_adds_activities_to_a_zone_loaded_without_any(
+    data_updater: WebsocketDataUpdater,
+    carrier_system: System,
+) -> None:
+    """An activity for a zone whose loaded activity list was null starts a new list.
+
+    Args:
+        data_updater: Websocket updater under test.
+        carrier_system: Prepared system model that receives the update.
+    """
+    config_raw = deepcopy(carrier_system.config.raw)
+    zone_raw = next(zone for zone in config_raw["zones"] if zone.get("enabled") == "on")
+    zone_raw["activities"] = None
+    carrier_system.config = Config(config_raw)
+    message = json.dumps(
+        {
+            "messageType": "InfinityConfig",
+            "deviceId": "SERIALXXX",
+            "zones": [
+                {
+                    "id": zone_raw["id"],
+                    "activities": [
+                        {"type": "home", "fan": "off", "htsp": "70", "clsp": "74"},
+                    ],
+                }
+            ],
+        }
+    )
+
+    await data_updater.message_handler(message)
+
+    zone = next(zone for zone in carrier_system.config.zones if zone.api_id == zone_raw["id"])
+    home = zone.find_activity(ActivityTypes.HOME)
+    assert home is not None
+    assert home.heat_set_point == 70
+
+
+@pytest.mark.asyncio
+async def test_messages_merge_when_loaded_lists_hold_malformed_entries(
+    data_updater: WebsocketDataUpdater,
+    carrier_system: System,
+) -> None:
+    """Loaded zone and activity lists with null or id-less entries still accept messages.
+
+    Args:
+        data_updater: Websocket updater under test.
+        carrier_system: Prepared system model that receives the updates.
+    """
+    status_raw = deepcopy(carrier_system.status.raw)
+    status_raw["zones"] = [None, {"rt": "60"}, *status_raw["zones"]]
+    carrier_system.status = Status(status_raw)
+    config_raw = deepcopy(carrier_system.config.raw)
+    zone_raw = next(zone for zone in config_raw["zones"] if zone.get("enabled") == "on")
+    zone_raw["activities"] = [None, *zone_raw["activities"]]
+    carrier_system.config = Config(config_raw)
+    zone_id = zone_raw["id"]
+    status_message = json.dumps(
+        {
+            "messageType": "InfinityStatus",
+            "deviceId": "SERIALXXX",
+            "zones": [{"id": zone_id, "rt": "70"}],
+        }
+    )
+    config_message = json.dumps(
+        {
+            "messageType": "InfinityConfig",
+            "deviceId": "SERIALXXX",
+            "zones": [{"id": zone_id, "activities": [{"type": "home", "htsp": "71"}]}],
+        }
+    )
+
+    await data_updater.message_handler(status_message)
+    await data_updater.message_handler(config_message)
+
+    status_zone = next(zone for zone in carrier_system.status.zones if zone.api_id == zone_id)
+    assert status_zone.temperature == 70
+    config_zone = next(zone for zone in carrier_system.config.zones if zone.api_id == zone_id)
+    home = config_zone.find_activity(ActivityTypes.HOME)
+    assert home is not None
+    assert home.heat_set_point == 71

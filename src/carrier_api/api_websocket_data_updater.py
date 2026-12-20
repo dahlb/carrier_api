@@ -39,9 +39,7 @@ def find_by_id(collection: list[dict[str, Any]], item_id: str) -> dict[str, Any]
     raise ValueError(f"id: {item_id} not found in collection")
 
 
-def find_zone(
-    collection: list[dict[str, Any]], zone_id: str, message_type: str
-) -> dict[str, Any] | None:
+def find_zone(collection: Any, zone_id: str, message_type: str) -> dict[str, Any] | None:
     """Find a zone in a raw payload, logging and returning ``None`` when absent.
 
     Carrier can report a zone that was not part of the last GraphQL load, for
@@ -49,18 +47,39 @@ def find_zone(
     failing the whole message.
 
     Args:
-        collection: Raw ``zones`` list from a status or config payload.
+        collection: Raw ``zones`` list from a status or config payload; anything
+            that isn't a list (a ``null`` zone list) has no zones to match, and
+            entries that aren't objects with an ``id`` are ignored.
         zone_id: Zone identifier from the websocket message.
         message_type: Message type, used only for logging.
 
     Returns:
         The matching zone dictionary, or ``None`` when it is not loaded.
     """
+    if not isinstance(collection, list):
+        _LOGGER.debug("%s for zone %s skipped: no zone list loaded", message_type, zone_id)
+        return None
+    zones = [zone for zone in collection if isinstance(zone, dict) and "id" in zone]
     try:
-        return find_by_id(collection, zone_id)
+        return find_by_id(zones, zone_id)
     except ValueError:
         _LOGGER.debug("%s for unknown zone %s skipped", message_type, zone_id)
         return None
+
+
+def list_or_empty(value: Any) -> list[Any]:
+    """Return a raw collection, or an empty list when Carrier sent none.
+
+    Carrier can send ``null`` or a placeholder where a list of zones or
+    activities belongs; those carry no items to merge.
+
+    Args:
+        value: Raw value of a ``zones`` or ``activities`` field.
+
+    Returns:
+        The value when it is a list, otherwise an empty list.
+    """
+    return value if isinstance(value, list) else []
 
 
 def unwrap_envelope(websocket_message_json: dict[str, Any]) -> dict[str, Any]:
@@ -244,10 +263,12 @@ class WebsocketDataUpdater:
             case "InfinityStatus":
                 _LOGGER.debug("InfinityStatus received: %s", websocket_message)
                 status_raw = deepcopy(system.status.raw)
-                zones = websocket_message_json.pop("zones", [])
+                zones = list_or_empty(websocket_message_json.pop("zones", None))
                 for zone in zones:
+                    if not isinstance(zone, dict) or "id" not in zone:
+                        continue
                     _timestamp = zone.pop("timestamp", None)
-                    stale_zone = find_zone(status_raw["zones"], zone["id"], "InfinityStatus")
+                    stale_zone = find_zone(status_raw.get("zones"), zone["id"], "InfinityStatus")
                     if stale_zone is not None:
                         always_merger.merge(stale_zone, zone)
                 unwrap_unit_values(websocket_message_json)
@@ -259,16 +280,22 @@ class WebsocketDataUpdater:
                 _config_id = websocket_message_json.pop("infinitySystemConfigurationId", None)
                 _LOGGER.debug("InfinityConfig received: %s", websocket_message)
                 config_raw = deepcopy(system.config.raw)
-                zones = websocket_message_json.pop("zones", [])
+                zones = list_or_empty(websocket_message_json.pop("zones", None))
                 for zone in zones:
+                    if not isinstance(zone, dict):
+                        continue
                     _timestamp = zone.pop("timestamp", None)
                     if "id" in zone:
                         zone_id = zone["id"]
-                        stale_zone = find_zone(config_raw["zones"], zone_id, "InfinityConfig")
+                        stale_zone = find_zone(config_raw.get("zones"), zone_id, "InfinityConfig")
                         if stale_zone is None:
                             continue
-                        activities = zone.pop("activities", [])
+                        if not isinstance(stale_zone.get("activities"), list):
+                            stale_zone["activities"] = []
+                        activities = list_or_empty(zone.pop("activities", None))
                         for activity in activities:
+                            if not isinstance(activity, dict):
+                                continue
                             _timestamp = activity.pop("timestamp", None)
                             _zone_configuration_id = activity.pop("zoneConfigurationId", None)
                             _fan_setting_id = activity.pop("fanSettingId", None)
@@ -277,7 +304,8 @@ class WebsocketDataUpdater:
                                 (
                                     stale
                                     for stale in stale_zone["activities"]
-                                    if stale.get("type") == activity.get("type")
+                                    if isinstance(stale, dict)
+                                    and stale.get("type") == activity.get("type")
                                 ),
                                 None,
                             )
