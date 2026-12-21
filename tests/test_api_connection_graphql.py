@@ -2178,6 +2178,8 @@ async def test_systems_query_requests_unit_readings_and_damper_position(
             {"heating_speed": VentilationSpeeds.HIGH, "cooling_speed": VentilationSpeeds.LOW},
             {"ventspdhtg": "high", "ventspdclg": "low"},
         ),
+        ({"heating_speed": VentilationSpeeds.MEDIUM}, {"ventspdhtg": "med"}),
+        ({"cooling_speed": VentilationSpeeds.LOW_25}, {"ventspdclg": "low25"}),
     ],
 )
 async def test_set_ventilation_sends_only_the_given_speeds(
