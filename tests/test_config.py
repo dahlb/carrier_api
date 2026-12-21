@@ -259,3 +259,46 @@ def test_next_activity_time_falls_back_to_tomorrows_first_readable_period(
     zone = build_zone({"day": [{"period": periods} for _ in range(7)]})
 
     assert zone.next_activity_time() == expected
+
+
+def test_before_todays_first_period_the_zone_keeps_yesterdays_last_activity(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Before today's first period, fall back to yesterday's last period, not tomorrow's.
+
+    Args:
+        monkeypatch: Pins the schedule clock to Tuesday 08:30.
+    """
+    monkeypatch.setattr(config_module, "datetime", FixedDateTime)
+    last_activity_by_day = ["home", "sleep", "home", "away", "home", "home", "home"]
+    zone = ConfigZone(
+        zone_json={
+            "id": "1",
+            "name": "Zone 1",
+            "hold": "off",
+            "activities": [
+                {"type": activity, "id": str(index), "fan": "off", "htsp": "68", "clsp": "74"}
+                for index, activity in enumerate(["home", "sleep", "away"])
+            ],
+            "program": {
+                "day": [
+                    {
+                        "id": str(day),
+                        "period": [
+                            {"enabled": "on", "time": "09:00", "activity": "home"},
+                            {"enabled": "on", "time": "21:00", "activity": last_activity},
+                        ],
+                    }
+                    for day, last_activity in enumerate(last_activity_by_day)
+                ]
+            },
+        },
+        vacation_json={"type": "vacation", "fan": None, "htsp": None, "clsp": None},
+    )
+
+    yesterday_periods = zone.yesterday_active_periods()
+    current = zone.current_scheduled_activity()
+
+    assert [period["activity"] for period in yesterday_periods] == ["home", "sleep"]
+    assert current is not None
+    assert current.type == ActivityTypes.SLEEP
