@@ -23,6 +23,7 @@ from .const import (
     FanModes,
     HeatSourceTypes,
     SystemModes,
+    VentilationSpeeds,
 )
 from .energy import Energy
 from .entry_level import EntryLevelSystem
@@ -1244,6 +1245,43 @@ class ApiConnectionGraphql:
             variables["input"]["humidityHome"]["rclg"] = cooling_percent / 5
         if heating_percent is not None:
             variables["input"]["humidityHome"]["rhtg"] = heating_percent / 5
+        return await self._update_infinity_config(variables)
+
+    async def set_ventilation(
+        self,
+        system_serial: str,
+        *,
+        heating_speed: VentilationSpeeds | None = None,
+        cooling_speed: VentilationSpeeds | None = None,
+    ) -> dict[str, Any]:
+        """Update the home profile's ventilator (ERV/HRV) speed for heating and/or cooling.
+
+        Only the speeds given are sent, so the other speed and the profile's
+        humidifier settings stay as they are. The ventilator settings are read
+        back as ``Config.home_ventilation``.
+
+        Args:
+            system_serial: Serial number of the system to update.
+            heating_speed: Ventilator speed while heating, or ``None`` to leave it.
+            cooling_speed: Ventilator speed while cooling, or ``None`` to leave it.
+
+        Returns:
+            The decoded mutation response.
+
+        Raises:
+            ValueError: If neither speed is given.
+            TypeError: If a speed is not a ``VentilationSpeeds`` member.
+        """
+        humidity_home: dict[str, str] = {}
+        for field, speed in (("ventspdhtg", heating_speed), ("ventspdclg", cooling_speed)):
+            if speed is None:
+                continue
+            if not isinstance(speed, VentilationSpeeds):
+                raise TypeError(f"{speed!r} is not a VentilationSpeeds member")
+            humidity_home[field] = speed.value
+        if not humidity_home:
+            raise ValueError("set_ventilation needs a heating or cooling speed")
+        variables = {"input": {"serial": system_serial, "humidityHome": humidity_home}}
         return await self._update_infinity_config(variables)
 
     async def update_fan(

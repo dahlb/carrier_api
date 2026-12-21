@@ -165,6 +165,7 @@ Available update helpers include:
 - `set_config_heat_humidity(...)`
 - `set_heat_source(...)`
 - `set_humidifier(...)`
+- `set_ventilation(...)`
 - `update_fan(...)`
 - `set_config_hold(...)`
 - `resume_schedule(...)`
@@ -172,6 +173,8 @@ Available update helpers include:
 - `set_program_day(...)`
 
 `set_program_day(...)` replaces one day of a zone's program (`updateInfinityProgramDay`). Send every period of the day, enabled or not, with the `etag` the systems query returns (`load_data()` now reads the program's and each day's `etag`). It has not yet been verified against a live system.
+
+`set_ventilation(...)` sets the Home profile's ventilator (ERV/HRV) speed while heating and/or while cooling (`heating_speed=` / `cooling_speed=`, each a `VentilationSpeeds` member); a speed left out stays as it is. The current settings are `system.config.home_ventilation`. Carrier doesn't send a websocket configuration message after this change, so update your copy (or reload) rather than wait for one.
 
 These methods can change real HVAC settings. Validate the selected system, zone, mode, and set points before calling them from automation.
 
