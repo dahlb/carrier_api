@@ -1263,10 +1263,10 @@ class ApiConnectionGraphql:
         The value applies within the profile's fresh air mode (see
         ``VentilationSpeeds``); this method doesn't change the mode. Seen on
         the thermostat for the heating speed (``LOW``/``MEDIUM``/``HIGH`` in
-        auto; ``HIGH``, ``LOW_100`` and ``LOW_50`` in manual). A cooling speed
-        written in winter (system mode heat or auto) showed up in Carrier's
-        data but never on the thermostat, also when the heating speed in the
-        same call did.
+        auto; ``HIGH``, ``LOW_100`` and ``LOW_50`` in manual) and for the
+        cooling speed in manual. A cooling speed written while cooling was in
+        auto (in winter) showed up in Carrier's data but never on the
+        thermostat, also when the heating speed in the same call did.
 
         Args:
             system_serial: Serial number of the system to update.
