@@ -1262,8 +1262,9 @@ class ApiConnectionGraphql:
 
         The value applies within the fresh air mode set at the thermostat (see
         ``VentilationSpeeds``); the mode itself can't be changed this way, as
-        the thermostat ignores a mode written through the API. Verified live
-        for ``LOW``/``HIGH`` in auto mode; the manual-mode values are untested.
+        the thermostat ignores a mode written to the Home profile (it applies
+        one written to the Away or Vacation profile). Verified live for
+        ``LOW``/``HIGH`` in auto mode; the manual-mode values are untested.
 
         Args:
             system_serial: Serial number of the system to update.

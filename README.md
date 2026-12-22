@@ -176,7 +176,7 @@ Available update helpers include:
 
 `set_ventilation(...)` sets the Home profile's ventilator (ERV/HRV) speed while heating and/or while cooling (`heating_speed=` / `cooling_speed=`, each a `VentilationSpeeds` member); a speed left out stays as it is. The current settings are `system.config.home_ventilation`. Carrier doesn't send a websocket configuration message after this change, so update your copy (or reload) rather than wait for one.
 
-The value's meaning depends on the fresh air mode chosen at the thermostat (`home_ventilation.heating` / `.cooling`: `auto`, `manual` or `off`). In `auto` it is the maximum fresh air (`LOW`, `MEDIUM`, `HIGH`); in `manual` it is a fixed setting (`HIGH`, `MEDIUM`, or low speed for 100/75/50/25 % of each hour: `LOW_100` ... `LOW_25`). The mode can't be changed through the API: Carrier accepts the write, but the thermostat keeps its own mode. A value changed at the thermostat reaches the API only together with a mode change.
+The value's meaning depends on the fresh air mode chosen at the thermostat (`home_ventilation.heating` / `.cooling`: `auto`, `manual` or `off`). In `auto` it is the maximum fresh air (`LOW`, `MEDIUM`, `HIGH`); in `manual` it is a fixed setting (`HIGH`, `MEDIUM`, or low speed for 100/75/50/25 % of each hour: `LOW_100` ... `LOW_25`). The Home profile's mode can't be changed through the API: Carrier accepts the write, but the thermostat keeps its own mode (it does apply a mode written to the Away or Vacation profile). A value changed at the thermostat reaches the API only together with a mode change.
 
 These methods can change real HVAC settings. Validate the selected system, zone, mode, and set points before calling them from automation.
 
