@@ -54,7 +54,7 @@ class VentilationSpeeds(Enum):
     """Ventilator (ERV/HRV) values for a humidity profile's heating or cooling setting.
 
     What the value means depends on the profile's fresh air mode (``venthtg`` /
-    ``ventclg``), which is set at the thermostat:
+    ``ventclg``):
 
     - ``auto``: the most fresh air the ventilator may provide (``LOW``,
       ``MEDIUM`` or ``HIGH``); the system picks the amount up to it.
