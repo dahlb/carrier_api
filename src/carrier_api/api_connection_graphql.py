@@ -1261,9 +1261,11 @@ class ApiConnectionGraphql:
         back as ``Config.home_ventilation``.
 
         The value applies within the profile's fresh air mode (see
-        ``VentilationSpeeds``); this method doesn't change the mode. Verified
-        live for ``LOW``/``HIGH`` in auto mode; the manual-mode values are
-        untested.
+        ``VentilationSpeeds``); this method doesn't change the mode. Seen on
+        the thermostat for the heating speed (``LOW``/``MEDIUM``/``HIGH`` in
+        auto; ``HIGH``, ``LOW_100`` and ``LOW_50`` in manual). A cooling speed
+        written while the system was in heat mode showed up in Carrier's data
+        but never on the thermostat.
 
         Args:
             system_serial: Serial number of the system to update.
