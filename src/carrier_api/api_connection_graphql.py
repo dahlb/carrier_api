@@ -1264,8 +1264,9 @@ class ApiConnectionGraphql:
         ``VentilationSpeeds``); this method doesn't change the mode. Seen on
         the thermostat for the heating speed (``LOW``/``MEDIUM``/``HIGH`` in
         auto; ``HIGH``, ``LOW_100`` and ``LOW_50`` in manual). A cooling speed
-        written while the system was in heat mode showed up in Carrier's data
-        but never on the thermostat.
+        written in winter (system mode heat or auto) showed up in Carrier's
+        data but never on the thermostat, also when the heating speed in the
+        same call did.
 
         Args:
             system_serial: Serial number of the system to update.
