@@ -398,6 +398,32 @@ def test_ventilation_speeds_is_exported_from_package() -> None:
     assert carrier_api.VentilationSpeeds.HIGH.value == "high"
 
 
+@pytest.mark.parametrize(
+    "reported",
+    # Values Carrier reported for ventspdhtg from a thermostat set to auto
+    # (low/med/high) and manual (high, med, low 100/75/50/25 % of the hour).
+    ["low", "med", "high", "low100", "low75", "low50", "low25"],
+)
+def test_ventilation_speeds_cover_every_reported_value(reported: str) -> None:
+    """Map every ventilator value Carrier reports to a ``VentilationSpeeds`` member.
+
+    Args:
+        reported: A ``ventspdhtg`` / ``ventspdclg`` value from Carrier.
+    """
+    assert carrier_api.VentilationSpeeds(reported).value == reported
+
+
+def test_config_ventilation_keeps_a_manual_value_as_reported() -> None:
+    """Keep a manual-mode value such as ``low25`` as Carrier sent it."""
+    ventilation = ConfigVentilation(
+        {"venthtg": "manual", "ventspdhtg": "low25", "ventclg": "auto", "ventspdclg": "med"}
+    )
+
+    assert ventilation.heating == "manual"
+    assert ventilation.heating_speed == "low25"
+    assert ventilation.cooling_speed == "med"
+
+
 def test_heat_source_types_is_exported_from_package() -> None:
     """Expose ``HeatSourceTypes`` for ``set_heat_source`` callers."""
     assert carrier_api.HeatSourceTypes is HeatSourceTypes

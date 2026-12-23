@@ -51,10 +51,25 @@ class HeatSourceTypes(Enum):
 
 
 class VentilationSpeeds(Enum):
-    """Ventilator (ERV/HRV) speeds for a humidity profile's heating or cooling setting."""
+    """Ventilator (ERV/HRV) values for a humidity profile's heating or cooling setting.
+
+    What the value means depends on the profile's fresh air mode (``venthtg`` /
+    ``ventclg``):
+
+    - ``auto``: the most fresh air the ventilator may provide (``LOW``,
+      ``MEDIUM`` or ``HIGH``); the system picks the amount up to it.
+    - ``manual``: a fixed setting, ``HIGH``, ``MEDIUM`` (cycles between low and
+      high speed) or low speed for 100, 75, 50 or 25 % of each hour
+      (``LOW_100`` ... ``LOW_25``).
+    """
 
     LOW = "low"
+    MEDIUM = "med"
     HIGH = "high"
+    LOW_100 = "low100"
+    LOW_75 = "low75"
+    LOW_50 = "low50"
+    LOW_25 = "low25"
 
 
 # Seconds between websocket keepalive frames.
