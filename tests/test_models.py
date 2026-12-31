@@ -1576,6 +1576,9 @@ def test_outdoor_unit_as_dict_includes_inverter_and_discharge_readings() -> None
         ({"gasvalve": "off"}, False, None, False),
         ({"inducerrpm": 2720}, None, 2720, True),
         ({"inducerrpm": 0}, None, 0, False),
+        # The GraphQL status query returns the inducer speed as text.
+        ({"inducerrpm": "2720"}, None, 2720, True),
+        ({"inducerrpm": "0"}, None, 0, False),
         ({"opstat": "off"}, None, None, None),
     ],
 )

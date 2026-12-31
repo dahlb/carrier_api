@@ -72,6 +72,9 @@ class StatusUnit:
     module temperature arrive untagged. ``expansion_valve_position`` is
     Carrier's raw EXV position and ``operating_mode`` its text, for example
     ``heating``. A unit that does not report a reading leaves it absent.
+
+    For indoor units the GraphQL status query requests the inducer rpm, while
+    the gas valve state only arrives in websocket messages.
     """
 
     def __init__(self, status_unit_json: dict[str, Any]) -> None:

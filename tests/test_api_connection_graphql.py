@@ -2139,7 +2139,8 @@ async def test_systems_query_requests_unit_readings_and_damper_position(
 ) -> None:
     """Request the readings the models parse, so they have values after a refresh.
 
-    Without them the outdoor unit readings and zone damper positions stay empty
+    Without them the outdoor unit readings, the furnace inducer speed (and so
+    the burner state, dahlb/ha_carrier#551) and zone damper positions stay empty
     until a websocket message supplies them.
 
     Args:
@@ -2161,6 +2162,7 @@ async def test_systems_query_requests_unit_readings_and_damper_position(
         "dischargetmp",
         "exvpos",
     } <= _selected_fields(operation.selection_set, (*status_path, "odu"))
+    assert "inducerrpm" in _selected_fields(operation.selection_set, (*status_path, "idu"))
     assert "damperposition" in _selected_fields(operation.selection_set, (*status_path, "zones"))
     # Carrier rejects the whole query when it includes config.staticPressure.
     assert "staticPressure" not in _selected_fields(
