@@ -676,6 +676,7 @@ class ApiConnectionGraphql:
                     cfm
                     statpress
                     blwrpm
+                    inducerrpm
                     lockoutactive
                   }
                   vent
