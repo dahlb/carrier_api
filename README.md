@@ -5,7 +5,7 @@
 | Name                                              |    Stmts |     Miss |   Branch |   BrPart |   Cover |   Missing |
 |-------------------------------------------------- | -------: | -------: | -------: | -------: | ------: | --------: |
 | src/carrier\_api/\_\_init\_\_.py                  |       12 |        0 |        0 |        0 |    100% |           |
-| src/carrier\_api/api\_connection\_graphql.py      |      339 |       25 |      100 |       14 |     91% |140, 297-308, 315-316, 317-\>exit, 353, 420-421, 551-552, 993, 995, 1154, 1176, 1200, 1314, 1316, 1350, 1410, 1422 |
+| src/carrier\_api/api\_connection\_graphql.py      |      339 |       25 |      100 |       14 |     91% |140, 297-308, 315-316, 317-\>exit, 353, 420-421, 551-552, 994, 996, 1155, 1177, 1201, 1315, 1317, 1351, 1411, 1423 |
 | src/carrier\_api/api\_websocket.py                |      142 |        6 |       38 |        8 |     92% |95-\>97, 105, 150-\>152, 152-\>168, 159-\>153, 224, 254-255, 258, 265 |
 | src/carrier\_api/api\_websocket\_data\_updater.py |      152 |        4 |       70 |        3 |     97% |201, 286, 327-328 |
 | src/carrier\_api/config.py                        |      180 |        3 |       48 |        0 |     99% |101, 389, 525 |
@@ -14,7 +14,7 @@
 | src/carrier\_api/entry\_level.py                  |       46 |        2 |        0 |        0 |     96% |   77, 142 |
 | src/carrier\_api/errors.py                        |       14 |        0 |        0 |        0 |    100% |           |
 | src/carrier\_api/profile.py                       |       35 |        0 |        0 |        0 |    100% |           |
-| src/carrier\_api/status.py                        |      165 |        5 |       38 |        0 |     98% |198, 206, 329, 464, 472 |
+| src/carrier\_api/status.py                        |      165 |        5 |       38 |        0 |     98% |201, 209, 332, 467, 475 |
 | src/carrier\_api/system.py                        |       52 |        2 |        6 |        1 |     95% |  207, 240 |
 | src/carrier\_api/util.py                          |       68 |        0 |       30 |        0 |    100% |           |
 | **TOTAL**                                         | **1369** |   **50** |  **352** |   **27** | **95%** |           |
