@@ -61,8 +61,9 @@ class StatusUnit:
 
     Outdoor units also report refrigerant and electrical readings. The GraphQL
     status query requests the coil, suction and discharge temperatures, suction
-    pressure and superheat, line voltage, compressor rpm, EXV position and
-    operating mode; websocket messages update them when they carry them.
+    pressure and superheat, line voltage, compressor rpm, EXV position,
+    operating mode, blower rpm and static pressure; websocket messages update
+    them when they carry them.
     Line current, discharge pressure and superheat, outdoor fan rpm, DC bus
     voltage and the inverter (IPM) and PFC module temperatures only arrive in
     ``diagnostic-device-info`` and ``InfinityStatus`` websocket messages, so

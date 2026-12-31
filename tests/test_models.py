@@ -1275,7 +1275,7 @@ def test_status_reads_unit_readings_and_damper_position_from_graphql_strings(
     """Parse the readings ``getInfinitySystems`` returns, all as strings.
 
     The GraphQL schema types every unit and zone reading as ``String``; the
-    values are from a live response.
+    values are from a live response, except the blower rpm and static pressure.
 
     Args:
         system_response: Parsed systems fixture.
@@ -1295,6 +1295,8 @@ def test_status_reads_unit_readings_and_damper_position_from_graphql_strings(
                 "suctsupheat": "0",
                 "dischargetmp": "102",
                 "exvpos": "25",
+                "blwrpm": "540",
+                "statpress": "0.35",
             },
             "zones": [
                 {**raw_status["zones"][0], "damperposition": "15"},
@@ -1315,6 +1317,11 @@ def test_status_reads_unit_readings_and_damper_position_from_graphql_strings(
     assert outdoor_unit.suction_superheat == 0.0
     assert outdoor_unit.discharge_temperature == 102.0
     assert outdoor_unit.expansion_valve_position == 25
+    assert outdoor_unit.blower_rpm == 540
+    assert outdoor_unit.static_pressure == 0.35
+    # The system-level readings stay those of the indoor unit.
+    assert status.blower_rpm == 1224
+    assert status.static_pressure == pytest.approx(1.4)
     assert [zone.damper_position for zone in status.zones] == [15, 0]
 
 
