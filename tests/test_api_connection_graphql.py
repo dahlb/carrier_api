@@ -2171,6 +2171,22 @@ async def test_systems_query_requests_unit_readings_and_damper_position(
 
 
 @pytest.mark.asyncio
+async def test_systems_query_requests_zone_occupancy(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Request zone occupancy, so a full refresh does not discard it.
+
+    Args:
+        monkeypatch: Pytest fixture used to capture the outgoing request.
+    """
+    request = await _capture_read_query(monkeypatch, "get_systems")
+
+    (operation,) = request.document.definitions
+    assert isinstance(operation, OperationDefinitionNode)
+    assert "occupancy" in _selected_fields(
+        operation.selection_set, ("infinitySystems", "status", "zones")
+    )
+
+
+@pytest.mark.asyncio
 @pytest.mark.parametrize(
     ("speeds", "expected"),
     [

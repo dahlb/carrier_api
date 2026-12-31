@@ -1319,6 +1319,31 @@ def test_status_reads_unit_readings_and_damper_position_from_graphql_strings(
 
 
 @pytest.mark.parametrize(
+    ("zone_values", "expected"),
+    [
+        ({"occupancy": "occupied"}, True),
+        ({"occupancy": "unoccupied"}, False),
+        ({"occupancy": None}, None),
+        ({"occupancy": "None"}, None),
+        ({}, None),
+    ],
+)
+def test_status_zone_reads_missing_occupancy_as_unknown(
+    zone_values: dict[str, Any], expected: bool | None
+) -> None:
+    """Tell a zone without an occupancy reading from an unoccupied one.
+
+    Args:
+        zone_values: Raw zone fragment as Carrier may send it.
+        expected: Expected occupancy.
+    """
+    zone = StatusZone({"id": "1", **zone_values})
+
+    assert zone.occupancy is expected
+    assert zone.as_dict()["occupancy"] is expected
+
+
+@pytest.mark.parametrize(
     ("comprpm", "expected"),
     [
         (3150, 3150),
