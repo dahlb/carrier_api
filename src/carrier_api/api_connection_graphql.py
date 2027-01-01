@@ -1,6 +1,9 @@
 """GraphQL client for Carrier authentication, queries, and config updates."""
 
 from asyncio import Lock
+from collections.abc import Iterator
+from contextlib import contextmanager
+from contextvars import ContextVar
 from datetime import UTC, datetime, timedelta
 from logging import Filter, LogRecord, getLogger
 import re
@@ -63,6 +66,8 @@ class _SecretRedactingFilter(Filter):
         Returns:
             bool: Always True; the record is kept, with secrets blanked.
         """
+        if _AUTH_FILTER.get() is not self:
+            return True
         message = record.getMessage()
         redacted = _SECRET_JSON_FIELDS.sub(r'\1**REDACTED**"', message)
         if redacted != message:
@@ -71,9 +76,28 @@ class _SecretRedactingFilter(Filter):
         return True
 
 
-_GQL_TRANSPORT_LOGGER = getLogger("gql.transport.aiohttp")
-if not any(isinstance(item, _SecretRedactingFilter) for item in _GQL_TRANSPORT_LOGGER.filters):
-    _GQL_TRANSPORT_LOGGER.addFilter(_SecretRedactingFilter())
+_AUTH_FILTER: ContextVar[_SecretRedactingFilter | None] = ContextVar(
+    "carrier_auth_filter", default=None
+)
+
+
+@contextmanager
+def _redact_auth_logs() -> Iterator[None]:
+    """Limit redaction to one Carrier login or token refresh.
+
+    gql shares a logger across clients. Give each request its own filter so
+    concurrent logins can finish independently and other tasks pass through.
+    """
+    logger = getLogger("gql.transport.aiohttp")
+    auth_filter = _SecretRedactingFilter()
+    logger.addFilter(auth_filter)
+    try:
+        with _AUTH_FILTER.set(auth_filter):
+            yield
+    finally:
+        logger.removeFilter(auth_filter)
+
+
 GRAPHQL_EXECUTE_TIMEOUT_SECONDS = 60
 
 _CONNECTION_ERRORS = (GraphqlTransportError, ClientError, TimeoutError, OSError)
@@ -320,13 +344,14 @@ class ApiConnectionGraphql:
                 """
                 )
 
-                result = await session.execute(
-                    query,
-                    variable_values={
-                        "input": {"password": self.password, "username": self.username}
-                    },
-                    operation_name="assistedLogin",
-                )
+                with _redact_auth_logs():
+                    result = await session.execute(
+                        query,
+                        variable_values={
+                            "input": {"password": self.password, "username": self.username}
+                        },
+                        operation_name="assistedLogin",
+                    )
                 success = result["assistedLogin"]["success"]
                 if success:
                     self.expires_at = datetime.now(UTC) + timedelta(
@@ -439,13 +464,14 @@ class ApiConnectionGraphql:
                 transport=transport,
                 fetch_schema_from_transport=False,
             ) as session:
-                result = await session.execute(
-                    FETCH_ACCESS_TOKEN_MUTATION,
-                    variable_values={
-                        "input": {"username": self.username, "refreshToken": self.refresh_token}
-                    },
-                    operation_name="fetchAccessToken",
-                )
+                with _redact_auth_logs():
+                    result = await session.execute(
+                        FETCH_ACCESS_TOKEN_MUTATION,
+                        variable_values={
+                            "input": {"username": self.username, "refreshToken": self.refresh_token}
+                        },
+                        operation_name="fetchAccessToken",
+                    )
         except TransportQueryError as error:
             raise CarrierApiTokenRefreshError("Carrier token refresh failed") from error
         except _CONNECTION_ERRORS as error:

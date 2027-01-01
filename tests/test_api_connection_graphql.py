@@ -1,14 +1,18 @@
 """Tests for Carrier GraphQL API connection helpers."""
 
 import asyncio
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
 from datetime import UTC, datetime, timedelta
 import json
 import logging
 from pathlib import Path
 from typing import Any, ClassVar, Self, cast
+from unittest.mock import AsyncMock
 
 from aiohttp import ClientConnectionError, ClientError, ClientSession
-from gql import GraphQLRequest, gql
+from gql import Client, GraphQLRequest, gql
+from gql.transport.aiohttp import AIOHTTPTransport
 from gql.transport.exceptions import TransportQueryError, TransportServerError
 from graphql import (
     FieldNode,
@@ -2284,27 +2288,67 @@ async def test_set_ventilation_variables_match_the_captured_schema(
     assert not isinstance(result, list), [error.message for error in result]
 
 
-def test_graphql_transport_debug_logs_hide_the_password_and_tokens(
-    caplog: pytest.LogCaptureFixture,
+@pytest.mark.asyncio
+@pytest.mark.parametrize("operation", ["assistedLogin", "fetchAccessToken"])
+@pytest.mark.filterwarnings(
+    "ignore:Using variable_values and operation_name:DeprecationWarning:gql.client"
+)
+async def test_graphql_transport_debug_logs_hide_the_password_and_tokens(
+    caplog: pytest.LogCaptureFixture, monkeypatch: pytest.MonkeyPatch, operation: str
 ) -> None:
-    """Blank secrets in the request and response bodies the gql transport logs."""
-    caplog.set_level(logging.DEBUG, logger="gql.transport.aiohttp")
-    transport_logger = logging.getLogger("gql.transport.aiohttp")
-    request_body = json.dumps(
-        {"variables": {"input": {"password": 'pa"ss\\word', "username": "user@example.com"}}}
-    )
-    response_body = json.dumps(
-        {"data": {"access_token": "access-secret", "refresh_token": "refresh-secret", "scope": "x"}}
-    )
+    """Run the real gql transport with fake HTTP replies and a concurrent client."""
+    logger = logging.getLogger("gql.transport.aiohttp")
+    caplog.set_level(logging.DEBUG, logger=logger.name)
+    original_filters = logger.filters.copy()
+    started = asyncio.Event()
+    resume = asyncio.Event()
 
-    transport_logger.debug(">>> %s", request_body)
-    transport_logger.debug("<<< %s", response_body)
-    transport_logger.debug(">>> %s", json.dumps({"variables": {"refreshToken": "refresh-secret"}}))
-    transport_logger.debug("Connecting transport")
+    @asynccontextmanager
+    async def post(_session: ClientSession, url: str, **kwargs: Any) -> AsyncIterator[AsyncMock]:
+        """Pause Carrier's request while another client uses the same transport logger."""
+        if url == GRAPHQL_NO_AUTH_URL:
+            started.set()
+            await resume.wait()
+            result = {operation: _fetch_result()["fetchAccessToken"]}
+        else:
+            result = {"access_token": "other-client-marker"}
+        response = AsyncMock()
+        response.json.return_value = {"data": result}
+        response.text.return_value = json.dumps(response.json.return_value)
+        yield response
 
-    for secret in ("ss", "word", "access-secret", "refresh-secret"):
-        assert secret not in caplog.text.replace("password", "").replace("access_token", "")
-    assert caplog.text.count("**REDACTED**") == 4
+    monkeypatch.setattr(ClientSession, "post", post)
+    connection = _refresh_connection()
+    connection.password = 'test"escaped\\value'
+    auth = connection.login if operation == "assistedLogin" else connection.refresh_auth_token
+    async with asyncio.TaskGroup() as tasks:
+        tasks.create_task(auth())
+        await started.wait()
+        async with Client(transport=AIOHTTPTransport(url="https://other.invalid")) as other:
+            await other.execute(gql("query Other { access_token }"))
+        resume.set()
+
+    assert logger.filters == original_filters
+    assert connection.access_token == "new-access"
+    assert "other-client-marker" in caplog.text
     assert "user@example.com" in caplog.text
-    assert '"scope": "x"' in caplog.text
-    assert "Connecting transport" in caplog.text
+    assert '"scope": "login"' in caplog.text
+    assert caplog.text.count("**REDACTED**") == 3
+    for marker in ("escaped", "old-refresh", "new-access", "new-refresh"):
+        assert marker not in caplog.text
+
+
+@pytest.mark.asyncio
+async def test_cancelled_login_removes_transport_filter(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Leave the shared logger unchanged when login is cancelled during execution."""
+    logger = logging.getLogger("gql.transport.aiohttp")
+    original_filters = logger.filters.copy()
+    monkeypatch.setattr(
+        "carrier_api.api_connection_graphql.Client",
+        graphql_client_double(error=asyncio.CancelledError()),
+    )
+
+    with pytest.raises(asyncio.CancelledError):
+        await _refresh_connection().login()
+
+    assert logger.filters == original_filters
