@@ -2,7 +2,8 @@
 
 from asyncio import Lock
 from datetime import UTC, datetime, timedelta
-from logging import getLogger
+from logging import Filter, LogRecord, getLogger
+import re
 from typing import Any, Literal, NoReturn
 
 from aiohttp import ClientError, ClientSession
@@ -39,6 +40,40 @@ from .status import Status
 from .system import System
 
 _LOGGER = getLogger(__name__)
+_SECRET_JSON_FIELDS = re.compile(
+    r'''("(?:password|refreshToken|refresh_token|access_token|id_token)"\s*:\s*")(?:[^"\\]|\\.)*"'''
+)
+
+
+class _SecretRedactingFilter(Filter):
+    """Blank the password and tokens in the GraphQL transport's debug logs.
+
+    The gql transport logs every request and response body at debug level.
+    The login request carries the password and the login and refresh responses
+    carry the tokens, so without this filter a Home Assistant install with
+    global debug logging writes them to its log.
+    """
+
+    def filter(self, record: LogRecord) -> bool:
+        """Redact secret JSON fields in the record's rendered message.
+
+        Args:
+            record: Log record from the GraphQL transport.
+
+        Returns:
+            bool: Always True; the record is kept, with secrets blanked.
+        """
+        message = record.getMessage()
+        redacted = _SECRET_JSON_FIELDS.sub(r'\1**REDACTED**"', message)
+        if redacted != message:
+            record.msg = redacted
+            record.args = None
+        return True
+
+
+_GQL_TRANSPORT_LOGGER = getLogger("gql.transport.aiohttp")
+if not any(isinstance(item, _SecretRedactingFilter) for item in _GQL_TRANSPORT_LOGGER.filters):
+    _GQL_TRANSPORT_LOGGER.addFilter(_SecretRedactingFilter())
 GRAPHQL_EXECUTE_TIMEOUT_SECONDS = 60
 
 _CONNECTION_ERRORS = (GraphqlTransportError, ClientError, TimeoutError, OSError)

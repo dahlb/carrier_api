@@ -2282,3 +2282,29 @@ async def test_set_ventilation_variables_match_the_captured_schema(
     )
 
     assert not isinstance(result, list), [error.message for error in result]
+
+
+def test_graphql_transport_debug_logs_hide_the_password_and_tokens(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """Blank secrets in the request and response bodies the gql transport logs."""
+    caplog.set_level(logging.DEBUG, logger="gql.transport.aiohttp")
+    transport_logger = logging.getLogger("gql.transport.aiohttp")
+    request_body = json.dumps(
+        {"variables": {"input": {"password": 'pa"ss\\word', "username": "user@example.com"}}}
+    )
+    response_body = json.dumps(
+        {"data": {"access_token": "access-secret", "refresh_token": "refresh-secret", "scope": "x"}}
+    )
+
+    transport_logger.debug(">>> %s", request_body)
+    transport_logger.debug("<<< %s", response_body)
+    transport_logger.debug(">>> %s", json.dumps({"variables": {"refreshToken": "refresh-secret"}}))
+    transport_logger.debug("Connecting transport")
+
+    for secret in ("ss", "word", "access-secret", "refresh-secret"):
+        assert secret not in caplog.text.replace("password", "").replace("access_token", "")
+    assert caplog.text.count("**REDACTED**") == 4
+    assert "user@example.com" in caplog.text
+    assert '"scope": "x"' in caplog.text
+    assert "Connecting transport" in caplog.text
