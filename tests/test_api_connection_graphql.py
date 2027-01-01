@@ -2161,6 +2161,8 @@ async def test_systems_query_requests_unit_readings_and_damper_position(
         "suctsupheat",
         "dischargetmp",
         "exvpos",
+        "blwrpm",
+        "statpress",
     } <= _selected_fields(operation.selection_set, (*status_path, "odu"))
     assert "inducerrpm" in _selected_fields(operation.selection_set, (*status_path, "idu"))
     assert "damperposition" in _selected_fields(operation.selection_set, (*status_path, "zones"))

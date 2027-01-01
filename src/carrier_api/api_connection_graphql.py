@@ -659,6 +659,8 @@ class ApiConnectionGraphql:
                     opstat
                     opmode
                     iducfm
+                    blwrpm
+                    statpress
                     lockactive
                     oducoiltmp
                     linevolt
