@@ -695,6 +695,7 @@ class ApiConnectionGraphql:
                     enabled
                     currentActivity
                     zoneconditioning
+                    occupancy
                     damperposition
                   }
                 }

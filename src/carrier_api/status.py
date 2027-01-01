@@ -230,7 +230,9 @@ class StatusZone:
         )
         self.temperature: float = safely_get_json_value(status_zone_json, "rt", float)
         self.humidity: int = safely_get_json_value(status_zone_json, "rh", int)
-        self.occupancy: bool = safely_get_json_value(status_zone_json, "occupancy") == "occupied"
+        # A missing value is unknown (None), not an unoccupied zone.
+        occupancy = safely_get_json_value(status_zone_json, "occupancy")
+        self.occupancy: bool | None = None if occupancy is None else occupancy == "occupied"
         self.fan: FanModes | None = safely_get_enum(status_zone_json, "fan", FanModes)
         self.hold: bool = safely_get_json_value(status_zone_json, "hold") == "on"
         self.hold_until: str = safely_get_json_value(status_zone_json, "otmr")
