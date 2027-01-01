@@ -8,7 +8,7 @@ from logging import getLogger
 from random import random
 from typing import TYPE_CHECKING
 
-from aiohttp import ClientError, ClientWebSocketResponse, WSMsgType
+from aiohttp import ClientError, ClientResponseError, ClientWebSocketResponse, WSMsgType
 
 from .const import (
     WEBSOCKET_HEARTBEAT_INTERVAL_SECONDS,
@@ -130,7 +130,10 @@ class ApiWebsocket:
             except (ClientError, TimeoutError, OSError) as error:
                 raise _CallbackError(error) from error
             except _CALLBACK_MESSAGE_ERRORS:
-                _LOGGER.exception("ws: callback failed to handle message: %s", message)
+                # The raw message can carry account details such as the
+                # username, so it stays at debug level.
+                _LOGGER.exception("ws: callback failed to handle message")
+                _LOGGER.debug("ws: message the callback failed to handle: %s", message)
 
     async def listener(self) -> None:
         """Open the websocket and dispatch incoming text messages.
@@ -170,6 +173,13 @@ class ApiWebsocket:
             raise error.error from None
         except CarrierApiWebsocketError:
             raise
+        except ClientResponseError as error:
+            # aiohttp puts the request URL in this error's text, and the URL
+            # carries the access token. Keep the status and drop the chained
+            # error so the token never reaches a log.
+            raise CarrierApiWebsocketError(
+                f"Carrier websocket handshake failed with HTTP {error.status}"
+            ) from None
         except (ClientError, TimeoutError, OSError) as error:
             raise CarrierApiWebsocketError("Carrier websocket connection failed") from error
         finally:
