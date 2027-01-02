@@ -1124,7 +1124,16 @@ class ApiConnectionGraphql:
             operation_name=operation_name, query=query, variable_values=variables
         )
         if self.api_websocket is not None:
-            await self.api_websocket.send_reconcile()
+            # The mutation has already succeeded. Losing the socket now
+            # must not turn that success into a failed or repeated write.
+            try:
+                await self.api_websocket.send_reconcile()
+            except (ClientError, OSError) as error:
+                _LOGGER.warning(
+                    "Websocket reconcile failed after %s succeeded (%s)",
+                    operation_name,
+                    type(error).__name__,
+                )
         else:
             _LOGGER.warning("No API websocket connection")
         return response

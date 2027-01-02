@@ -2352,3 +2352,45 @@ async def test_cancelled_login_removes_transport_filter(monkeypatch: pytest.Monk
         await _refresh_connection().login()
 
     assert logger.filters == original_filters
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("failure", [ClientConnectionError("closed"), BrokenPipeError()])
+async def test_successful_mutation_survives_reconcile_disconnect(
+    failure: Exception,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Return the accepted write if the follow-up websocket request fails.
+
+    Args:
+        failure: Simulated transport error when sending the reconcile request.
+        monkeypatch: Replace the network calls.
+    """
+    connection = ApiConnectionGraphql("fixture", "fixture", cast("ClientSession", FakeSession()))
+    result = {"updateInfinityConfig": {"success": True}}
+    query = AsyncMock(return_value=result)
+    monkeypatch.setattr(connection, "authed_query", query)
+    websocket = AsyncMock()
+    websocket.send_reconcile.side_effect = failure
+    connection.api_websocket = websocket
+
+    assert await connection.set_config_mode("SERIAL", SystemModes.HEAT) == result
+    query.assert_awaited_once()
+    websocket.send_reconcile.assert_awaited_once()
+
+
+@pytest.mark.asyncio
+async def test_reconcile_cancellation_propagates(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Leave task cancellation visible to the caller.
+
+    Args:
+        monkeypatch: Replace the network calls.
+    """
+    connection = ApiConnectionGraphql("fixture", "fixture", cast("ClientSession", FakeSession()))
+    monkeypatch.setattr(connection, "authed_query", AsyncMock(return_value={}))
+    websocket = AsyncMock()
+    websocket.send_reconcile.side_effect = asyncio.CancelledError()
+    connection.api_websocket = websocket
+
+    with pytest.raises(asyncio.CancelledError):
+        await connection.set_config_mode("SERIAL", SystemModes.HEAT)
