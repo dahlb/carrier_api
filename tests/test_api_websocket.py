@@ -5,8 +5,18 @@ from collections.abc import AsyncIterator, Callable
 from types import SimpleNamespace
 from typing import Any, cast
 
-from aiohttp import ClientConnectionError, ClientError, ClientSession, WSMsgType
+from aiohttp import (
+    ClientConnectionError,
+    ClientError,
+    ClientSession,
+    RequestInfo,
+    TooManyRedirects,
+    WSMsgType,
+    WSServerHandshakeError,
+)
+from multidict import CIMultiDict, CIMultiDictProxy
 import pytest
+from yarl import URL
 
 from carrier_api import (
     ApiConnectionGraphql,
@@ -468,6 +478,84 @@ async def test_listener_logs_callback_parse_errors_and_keeps_listening(
 
     assert received == ["second:bad", "good", "second:good"]
     assert "callback failed to handle message" in caplog.text
+
+
+@pytest.mark.asyncio
+async def test_listener_keeps_unparsable_messages_out_of_error_logs(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """Log a message a callback cannot parse at debug level only."""
+    caplog.set_level("INFO", logger="carrier_api.api_websocket")
+    websocket = FakeListenerWebsocket(
+        [SimpleNamespace(type=WSMsgType.TEXT, data="user@example.com")]
+    )
+    api_websocket = FakeHeartbeatApiWebsocket(
+        FakeListenerConnection(websocket), FakeHeartbeatTask()
+    )
+
+    async def parse(_message: str) -> None:
+        """Fail on every message.
+
+        Args:
+            _message: Raw websocket text.
+
+        Raises:
+            ValueError: Always.
+        """
+        raise ValueError("unparsable")
+
+    api_websocket.callback_add(parse)
+
+    await api_websocket.listener()
+
+    assert "callback failed to handle message" in caplog.text
+    assert "user@example.com" not in caplog.text
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("error_type", "status"),
+    [(WSServerHandshakeError, 503), (TooManyRedirects, 0)],
+)
+async def test_loop_listener_keeps_the_access_token_out_of_the_log(
+    error_type: type[WSServerHandshakeError | TooManyRedirects],
+    status: int,
+    caplog: pytest.LogCaptureFixture,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Log a refused websocket handshake without the token in its URL."""
+    url = URL("wss://realtime.infinity.iot.carrier.com/?Token=secret-access-token")
+    handshake_error = error_type(
+        RequestInfo(url, "GET", CIMultiDictProxy(CIMultiDict()), url),
+        (),
+        status=status,
+        message="Invalid response status",
+    )
+    assert "secret-access-token" in str(handshake_error)
+    api_websocket = ApiWebsocket(FailingListenerConnection(handshake_error))
+
+    async def stop_after_first_attempt(_delay: float) -> None:
+        """End the reconnect loop instead of waiting.
+
+        Args:
+            _delay: Reconnect delay in seconds.
+        """
+        api_websocket.running = False
+
+    monkeypatch.setattr("carrier_api.api_websocket.sleep", stop_after_first_attempt)
+
+    with pytest.raises(CarrierApiWebsocketError) as error:
+        await api_websocket.listener()
+    assert error.value.__cause__ is None
+    expected = f"HTTP {status} ({error_type.__name__})"
+    assert expected in str(error.value)
+
+    caplog.clear()
+    await api_websocket.loop_listener()
+
+    assert "websocket task exception" in caplog.text
+    assert expected in caplog.text
+    assert "secret-access-token" not in caplog.text
 
 
 class ScriptedListenerWebsocket(ApiWebsocket):
