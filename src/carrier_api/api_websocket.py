@@ -178,7 +178,8 @@ class ApiWebsocket:
             # carries the access token. Keep the status and drop the chained
             # error so the token never reaches a log.
             raise CarrierApiWebsocketError(
-                f"Carrier websocket handshake failed with HTTP {error.status}"
+                f"Carrier websocket handshake failed with HTTP {error.status} "
+                f"({type(error).__name__})"
             ) from None
         except (ClientError, TimeoutError, OSError) as error:
             raise CarrierApiWebsocketError("Carrier websocket connection failed") from error

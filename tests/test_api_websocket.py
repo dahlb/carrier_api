@@ -10,6 +10,7 @@ from aiohttp import (
     ClientError,
     ClientSession,
     RequestInfo,
+    TooManyRedirects,
     WSMsgType,
     WSServerHandshakeError,
 )
@@ -512,16 +513,22 @@ async def test_listener_keeps_unparsable_messages_out_of_error_logs(
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("error_type", "status"),
+    [(WSServerHandshakeError, 503), (TooManyRedirects, 0)],
+)
 async def test_loop_listener_keeps_the_access_token_out_of_the_log(
+    error_type: type[WSServerHandshakeError | TooManyRedirects],
+    status: int,
     caplog: pytest.LogCaptureFixture,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """Log a refused websocket handshake without the token in its URL."""
     url = URL("wss://realtime.infinity.iot.carrier.com/?Token=secret-access-token")
-    handshake_error = WSServerHandshakeError(
+    handshake_error = error_type(
         RequestInfo(url, "GET", CIMultiDictProxy(CIMultiDict()), url),
         (),
-        status=503,
+        status=status,
         message="Invalid response status",
     )
     assert "secret-access-token" in str(handshake_error)
@@ -540,13 +547,14 @@ async def test_loop_listener_keeps_the_access_token_out_of_the_log(
     with pytest.raises(CarrierApiWebsocketError) as error:
         await api_websocket.listener()
     assert error.value.__cause__ is None
-    assert "503" in str(error.value)
+    expected = f"HTTP {status} ({error_type.__name__})"
+    assert expected in str(error.value)
 
     caplog.clear()
     await api_websocket.loop_listener()
 
     assert "websocket task exception" in caplog.text
-    assert "503" in caplog.text
+    assert expected in caplog.text
     assert "secret-access-token" not in caplog.text
 
 
